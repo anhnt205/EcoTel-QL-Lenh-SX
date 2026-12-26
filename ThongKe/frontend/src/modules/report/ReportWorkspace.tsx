@@ -139,7 +139,7 @@ export default function ReportWorkspace() {
     <div ref={ref} className="min-h-full bg-[#eef2f9] p-3">
       <div className={`grid items-start gap-3 ${collapsed ? "" : "lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]"}`}>
         {!collapsed && (
-          <aside ref={asideRef} className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-2">
+          <aside ref={asideRef} className="flex max-h-[45vh] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-2">
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
               <div className="flex items-center gap-2">
                 <h2 className="text-[15px] font-bold text-slate-800">Danh sách báo cáo</h2>

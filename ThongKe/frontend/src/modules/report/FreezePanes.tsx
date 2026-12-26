@@ -1,5 +1,6 @@
 import { Snowflake } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { onViewportChange } from "@/hooks/useFitViewport";
 import { FREEZE_KEY, applyFreeze, clearFreeze, isFreezeOn, parseFreeze, type FreezeSetting } from "./freezeLogic";
 
 const ROW_OPTIONS: { value: string; label: string }[] = [
@@ -52,12 +53,12 @@ export function FreezePanes({ children }: { children: ReactNode }) {
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     const ro = new ResizeObserver(run);
     ro.observe(el);
-    window.addEventListener("resize", run); // khung cuộn cao vừa màn hình: đổi cỡ cửa sổ thì tính lại
+    const offViewport = onViewportChange(run, false); // khung cuộn cao vừa màn hình: đổi cỡ cửa sổ thì tính lại
     return () => {
       cancelAnimationFrame(frame);
       mo.disconnect();
       ro.disconnect();
-      window.removeEventListener("resize", run);
+      offViewport();
       clearFreeze(el);
     };
   }, [setting]);
