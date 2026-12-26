@@ -60,6 +60,7 @@ class ExcavatorProductivityServiceTest {
     @Test
     void luuNangSuatVaDonGiaTheoHangMay_GauXucLayTheoChungLoaiMayXuc() {
         Map<String, Object> out = svc.create(req());
+        assertEquals("PC850", out.get("excavatorTypeName")); // đọc theo mã, không theo tên
         assertEquals(new BigDecimal("3.4"), out.get("bucketCapacity"));
         assertEquals(new BigDecimal("1100"), out.get("productivityA"));
         assertEquals(new BigDecimal("900"), out.get("productivityC"));

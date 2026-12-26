@@ -60,7 +60,8 @@ public class ExcavatorProductivityService extends MonthlyCatalogService<Excavato
     protected void fill(Map<String, Object> out, ExcavatorProductivity e) {
         ExcavatorType t = e.getExcavatorType();
         out.put("excavatorTypeId", t != null ? t.getId() : null);
-        out.put("excavatorTypeName", t != null ? t.getName() : null);
+        // bảng hiển thị cột tham chiếu theo khoá "…Name"; chủ dự án 2026-12-27: Chủng loại máy xúc đọc theo MÃ
+        out.put("excavatorTypeName", t != null ? t.getCode() : null);
         out.put("bucketCapacity", t != null ? t.getBucketCapacity() : e.getBucketCapacity());
         out.put("productivityA", e.getProductivityA());
         out.put("productivityB", e.getProductivityB());
