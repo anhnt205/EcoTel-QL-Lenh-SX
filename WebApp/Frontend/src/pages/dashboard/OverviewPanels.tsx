@@ -268,7 +268,7 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
 
                 {/* 04 — Thiết bị theo đơn vị */}
                 <Panel no="04" title="THIẾT BỊ THEO ĐƠN VỊ" hint={`${cards.length} đơn vị`} onClick={() => setDetail('dept')}>
-                    {slim && <Sum items={topDepts.slice(0, 3).map((c) => ({ l: c.name, v: c.total }))} />}
+                    {slim && <Sum items={topDepts.slice(0, 4).map((c) => ({ l: c.name, v: c.total }))} />}
                     {!slim && topDepts.map((c) => (
                         <BarRow
                             key={c.name}
@@ -302,7 +302,7 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
 
                 {/* 06 — Sản lượng */}
                 <Panel no="06" title="SẢN LƯỢNG · NGÀY / LŨY KẾ" hint={today.format('DD/MM')} onClick={() => setDetail('production')}>
-                    {slim && <Sum items={metrics.slice(0, 3).map((m) => ({ l: (SHORT_PRODUCTION[m.key] ?? m.name).replace(/ \(.*\)/, ''), v: fmt(m.day) }))} />}
+                    {slim && <Sum items={metrics.slice(0, 4).map((m) => ({ l: (SHORT_PRODUCTION[m.key] ?? m.name).replace(/ \(.*\)/, ''), v: fmt(m.day) }))} />}
                     {!slim && metrics.map((m) => (
                         <BarRow
                             key={m.key}
@@ -326,7 +326,7 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                     {!sheet.data && sheet.isError && (
                         <Typography sx={{ fontFamily: MONO, fontSize: 11.5, color: p.order[3] }}>{errorMessage(sheet.error)}</Typography>
                     )}
-                    {slim && sheetRows.length > 0 && <Sum items={sheetRows.slice(0, 3).map((r) => ({ l: r.name, v: r.outPct == null ? '–' : `${fmt(r.outPct)}%`, c: r.level === 'total' ? p.accent : undefined }))} />}
+                    {slim && sheetRows.length > 0 && <Sum items={sheetRows.slice(0, 4).map((r) => ({ l: r.name, v: r.outPct == null ? '–' : `${fmt(r.outPct)}%`, c: r.level === 'total' ? p.accent : undefined }))} />}
                     {!slim && sheetRows.map((r) => (
                         <BarRow
                             key={`${r.tt}-${r.name}`}
@@ -440,10 +440,12 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
 function Sum({ items }: { items: { l: string; v: React.ReactNode; c?: string }[] }) {
     const { p } = useOverviewTheme();
     return (
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.1, fontFamily: MONO, fontSize: 11.5, lineHeight: 1.35, overflow: 'hidden', maxHeight: 40 }}>
+        // lưới 2 cột cân đối: nhãn bên trái, số căn phải trong từng ô
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', columnGap: 2, rowGap: 0.25, fontFamily: MONO, fontSize: 11.5, lineHeight: 1.35, overflow: 'hidden' }}>
             {items.map((i) => (
-                <Box key={i.l} sx={{ whiteSpace: 'nowrap', color: p.muted }}>
-                    {i.l} <b style={{ color: i.c ?? p.ink, fontSize: 13 }}>{i.v}</b>
+                <Box key={i.l} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 0.75, minWidth: 0, color: p.muted }}>
+                    <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i.l}</Box>
+                    <b style={{ color: i.c ?? p.ink, fontSize: 13, whiteSpace: 'nowrap' }}>{i.v}</b>
                 </Box>
             ))}
         </Box>
