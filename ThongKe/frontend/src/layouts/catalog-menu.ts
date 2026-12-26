@@ -79,6 +79,7 @@ export const CATALOG_MENU: CatalogMenuGroup[] = [
       { label: "Hệ số xít", to: ROUTES.DANH_MUC.HE_SO_XIT },
       { label: "Định mức ca theo máy xúc", to: ROUTES.DANH_MUC.DINH_MUC_CA },
       { label: "Hệ số tấn DDLT", to: ROUTES.DANH_MUC.HE_SO_TAN_DDLT },
+      { label: "Năng suất xúc (966)", to: ROUTES.DANH_MUC.NANG_SUAT_XUC_966 },
       { label: "Hệ số ĐMNL theo mùa", to: ROUTES.DANH_MUC.HE_SO_DMNL_MUA },
       { label: "Hệ số ĐMNL theo hạng xe", to: ROUTES.DANH_MUC.HE_SO_DMNL_HANG_XE },
       { label: "Hệ số ĐMNL theo cải tạo ben", to: ROUTES.DANH_MUC.HE_SO_DMNL_CAI_TAO_BEN },

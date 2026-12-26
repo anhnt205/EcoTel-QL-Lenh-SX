@@ -77,7 +77,7 @@ const CoalCoefficientsPage = lazy(() => import("@/modules/catalog/pages/CoalCoef
 const WasteRockCoefficientsPage = lazy(() => import("@/modules/catalog/pages/WasteRockCoefficients"));
 const RockDeductionCoefficientsPage = lazy(() => import("@/modules/catalog/pages/RockDeductionCoefficients"));
 const VehicleRankPeriodsPage = lazy(() => import("@/modules/catalog/rankperiod/VehicleRankPeriodsPage"));
-const KhaiThacCatalogPages = { xit: lazy(() => import("@/modules/catalog/pages/XitCoefficients")), norm: lazy(() => import("@/modules/catalog/pages/ShiftNorms")), ddlt: lazy(() => import("@/modules/catalog/pages/DdltCoefficients")) };
+const KhaiThacCatalogPages = { xit: lazy(() => import("@/modules/catalog/pages/XitCoefficients")), norm: lazy(() => import("@/modules/catalog/pages/ShiftNorms")), ddlt: lazy(() => import("@/modules/catalog/pages/DdltCoefficients")), xuc966: lazy(() => import("@/modules/catalog/pages/ExcavatorProductivity966")) };
 const FuelSeasonFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelSeasonFactors })));
 const FuelRankFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelRankFactors })));
 const FuelRenovationFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelRenovationFactors })));
@@ -455,6 +455,7 @@ export const mainRoutes = (
       <Route path={ROUTES.DANH_MUC.HE_SO_XIT} element={<Suspense fallback={<PageLoader />}><KhaiThacCatalogPages.xit /></Suspense>} />
       <Route path={ROUTES.DANH_MUC.DINH_MUC_CA} element={<Suspense fallback={<PageLoader />}><KhaiThacCatalogPages.norm /></Suspense>} />
       <Route path={ROUTES.DANH_MUC.HE_SO_TAN_DDLT} element={<Suspense fallback={<PageLoader />}><KhaiThacCatalogPages.ddlt /></Suspense>} />
+      <Route path={ROUTES.DANH_MUC.NANG_SUAT_XUC_966} element={<Suspense fallback={<PageLoader />}><KhaiThacCatalogPages.xuc966 /></Suspense>} />
       <Route
         path={ROUTES.DANH_MUC.HE_SO_DMNL_MUA}
         element={

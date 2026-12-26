@@ -39,6 +39,18 @@ public final class KhaiThacCatalogControllers {
         protected MonthlyCatalogService<?, KhaiThacCatalogRequests.ShiftNormReq> service() { return service; }
     }
 
+    /** Năng suất xúc (966): theo tháng, theo chủng loại máy xúc; năng suất + đơn giá theo hạng máy A/B/C. */
+    @RestController
+    @RequestMapping("/api/excavator-productivities-966")
+    @RequirePermission(resource = "excavator-productivities-966")
+    @RequiredArgsConstructor
+    public static class ExcavatorProductivity966 extends MonthlyCatalogControllerBase<KhaiThacCatalogRequests.ExcavatorProductivityReq> {
+        private final com.ecotel.thong_ke_cao_son.service.ExcavatorProductivityService service;
+
+        @Override
+        protected MonthlyCatalogService<?, KhaiThacCatalogRequests.ExcavatorProductivityReq> service() { return service; }
+    }
+
     /** Hệ số tấn DDLT (theo tháng, theo chủng loại hàng). */
     @RestController
     @RequestMapping("/api/ddlt-coefficients")

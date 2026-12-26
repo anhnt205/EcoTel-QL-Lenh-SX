@@ -57,6 +57,22 @@ public final class KhaiThacCatalogRequests {
 
     @Getter
     @Setter
+    public static class ExcavatorProductivityReq {
+        @NotBlank(message = "Thời gian là bắt buộc")
+        private String period;
+        @NotNull(message = "Chủng loại máy xúc là bắt buộc")
+        private Long excavatorTypeId;
+        private BigDecimal productivityA;
+        private BigDecimal productivityB;
+        private BigDecimal productivityC;
+        private BigDecimal priceA;
+        private BigDecimal priceB;
+        private BigDecimal priceC;
+        private String note;
+    }
+
+    @Getter
+    @Setter
     public static class Xit {
         @NotBlank(message = "Thời gian là bắt buộc")
         private String period;

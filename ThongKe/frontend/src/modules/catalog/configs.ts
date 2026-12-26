@@ -994,3 +994,30 @@ export const ddltCoefficientConfig: CatalogConfig = {
     { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
   ],
 };
+
+/**
+ * Năng suất xúc (966) — 2026-12-27 (chủ dự án, theo bảng Excel): mỗi dòng một Chủng loại máy xúc (Gầu xúc m³ lấy theo chủng loại),
+ * năng suất theo Hạng máy A / B / C (m³/ca) và Đơn giá tương ứng DG_A / DG_B / DG_C (đồng/m³). Theo thời gian (khoảng tháng).
+ */
+export const excavatorProductivity966Config: CatalogConfig = {
+  basePath: "/excavator-productivities-966",
+  title: "Năng suất xúc (966)",
+  nounPhrase: "năng suất xúc",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo thời gian, chủng loại máy xúc",
+  description: "Theo thời gian, theo Chủng loại máy xúc: năng suất (m³/ca) và đơn giá (đồng/m³) theo Hạng máy A / B / C.",
+  uniqueCodeKey: null,
+  labelKey: "period",
+  fields: [
+    { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
+    { key: "excavatorTypeId", label: "Chủng loại máy xúc", required: true, type: "select", optionsPath: "/excavator-types", width: "min-w-[190px]" },
+    { key: "bucketCapacity", label: "Gầu xúc (m³)", type: "number", readOnly: true, derived: { parts: [{ fromKey: "excavatorTypeId", field: "bucketCapacity" }], keepExisting: true }, width: "min-w-[130px]" },
+    { key: "productivityA", label: "Hạng A (m³/ca)", type: "number", width: "min-w-[130px]" },
+    { key: "productivityB", label: "Hạng B (m³/ca)", type: "number", width: "min-w-[130px]" },
+    { key: "productivityC", label: "Hạng C (m³/ca)", type: "number", width: "min-w-[130px]" },
+    { key: "priceA", label: "DG_A (đ/m³)", type: "number", width: "min-w-[120px]" },
+    { key: "priceB", label: "DG_B (đ/m³)", type: "number", width: "min-w-[120px]" },
+    { key: "priceC", label: "DG_C (đ/m³)", type: "number", width: "min-w-[120px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};

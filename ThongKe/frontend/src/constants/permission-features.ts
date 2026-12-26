@@ -136,6 +136,7 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
           { resource: "xit-coefficients", label: "Hệ số xít" },
           { resource: "shift-norms", label: "Định mức ca theo máy xúc" },
           { resource: "ddlt-coefficients", label: "Hệ số tấn DDLT" },
+          { resource: "excavator-productivities-966", label: "Năng suất xúc (966)" },
           { resource: "fuel-season-factors", label: "Hệ số ĐMNL theo mùa" },
           { resource: "fuel-rank-factors", label: "Hệ số ĐMNL theo hạng xe" },
           { resource: "fuel-renovation-factors", label: "Hệ số ĐMNL theo cải tạo ben" },

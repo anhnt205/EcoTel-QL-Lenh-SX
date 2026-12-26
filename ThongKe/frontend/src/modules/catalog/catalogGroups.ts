@@ -42,6 +42,7 @@ export const CATALOG_GROUP_BY_TITLE: Record<string, { group: string; label?: str
   "Hệ số xít": { group: "Danh mục khác" },
   "Định mức ca theo máy xúc": { group: "Danh mục khác" },
   "Hệ số tấn DDLT": { group: "Danh mục khác" },
+  "Năng suất xúc (966)": { group: "Danh mục khác" },
   "Hệ số ĐMNL theo mùa": { group: "Danh mục khác" },
   "Hệ số ĐMNL theo hạng xe": { group: "Danh mục khác" },
   "Hệ số ĐMNL theo cải tạo ben": { group: "Danh mục khác" },

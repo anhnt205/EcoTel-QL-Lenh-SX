@@ -48,6 +48,7 @@ public class CatalogDeletionService {
             Map.entry("model_periods", "Mô hình"),
             Map.entry("mud_split_coefficients", "Hệ số tách bùn theo xe"),
             Map.entry("ddlt_coefficients", "Hệ số tấn DDLT"),
+            Map.entry("excavator_productivities", "Năng suất xúc (966)"),
             Map.entry("xit_coefficients", "Hệ số xít"),
             Map.entry("waste_rock_coefficients", "Hệ số đá thải"),
             Map.entry("shift_norms", "Định mức ca theo máy xúc"),
