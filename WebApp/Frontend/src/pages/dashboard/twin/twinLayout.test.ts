@@ -35,7 +35,7 @@ describe('makePoly / polyAt', () => {
 });
 
 describe('điểm xúc và máy xúc', () => {
-    const center = { x: 640, y: 450 };
+    const center = { x: 615, y: 400 };
     it('máy xúc đứng cạnh đường, lệch về phía lòng moong', () => {
         STATIONS.forEach((st) => {
             expect(dist(st.ex, st.pos)).toBeGreaterThan(18);
@@ -59,7 +59,7 @@ describe('điểm xúc và máy xúc', () => {
         expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(150);
     });
     it('máy xúc ở tầng trên không đè lên chỗ đặt máy khoan', () => {
-        const drills = [P(447, 222), P(557, 226), P(672, 222)];
+        const drills = [P(335, 178), P(375, 238), P(455, 248)];
         STATIONS.filter((s) => s.id.startsWith('U')).forEach((s) => drills.forEach((d) => expect(dist(s.ex, d)).toBeGreaterThan(40)));
     });
 
