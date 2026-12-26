@@ -81,14 +81,15 @@ router.get("/", verifyToken, async (req, res) => {
 router.get("/count", verifyToken, async (req, res) => {
   try {
     const user = req.user;
-    const query = {};
+    // 2026-12-26 (chủ dự án): thẻ "Nhân viên" ở Dashboard chỉ đếm người đang hoạt động — bỏ tick "Hoạt động" thì không đếm
+    const query = { active: true };
 
     if (user?.role === ROLE.MANAGER || user?.role === ROLE.DISPATCHER) {
       query.department = user?.department?._id;
     }
 
     const count = await User.countDocuments(query);
-    req.logger.info(`✅ Lấy thành công ${count} người dùng.`);
+    req.logger.info(`✅ Lấy thành công ${count} người dùng đang hoạt động.`);
     res.json({
       status: "success",
       data: count,
