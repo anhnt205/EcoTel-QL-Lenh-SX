@@ -4,7 +4,7 @@ import { VEHICLE_OUTPUT_3305, VEHICLE_OUTPUT_966, parseGroupKey, parseVehicleRan
 describe("Năng suất xe (966): nhóm cột = Chủng loại xe + Hạng xe", () => {
   it("bản 966 theo Hạng xe, bản 3305 vẫn theo DAT/Than", () => {
     expect(VEHICLE_OUTPUT_966.secondKind).toBe("rank");
-    expect(VEHICLE_OUTPUT_966.secondLabel).toBe("Hạng xe");
+    expect(VEHICLE_OUTPUT_966.secondLabel).toBe("Nhóm hạng xe");
     expect(VEHICLE_OUTPUT_3305.secondKind).toBe("classification");
   });
 

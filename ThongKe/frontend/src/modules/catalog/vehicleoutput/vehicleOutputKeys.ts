@@ -105,7 +105,7 @@ export const VEHICLE_OUTPUT_3305: VehicleOutputVariant = {
 export const VEHICLE_OUTPUT_966: VehicleOutputVariant = {
   code: "NANG_SUAT_XE_966",
   title: "Năng suất xe (966)",
-  secondLabel: "Hạng xe",
+  secondLabel: "Nhóm hạng xe",
   secondKind: "rank",
   draftKey: "vehicle-output-966-add",
   viewKey: "view:vehicle-output-966",
