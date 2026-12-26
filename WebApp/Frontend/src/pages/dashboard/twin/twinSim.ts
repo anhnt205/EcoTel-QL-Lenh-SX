@@ -1,21 +1,22 @@
 // Mô phỏng theo THỜI GIAN cho màn Digital Twin (chưa có GPS nên chuyển động mang tính tượng trưng, nhưng đúng với dữ liệu điều hành):
 //  - tập hợp xe và máy xúc phục vụ lấy từ lệnh trong ngày; ai đang xúc / ai chờ / ai đã rời điểm xúc là kết quả của chu kỳ dưới đây,
 //    nên bảng thông tin trên bản đồ và vị trí xe luôn khớp nhau (cùng một hàm thời gian);
-//  - MỌI xe chỉ chạy TRÊN ĐƯỜNG MOONG (twinLayout.ROUTE, làn phải): xe vào xúc đỗ trên đường ngang máy xúc, xe chờ xếp hàng trên đường phía sau,
-//    xe đã đầy chạy một vòng moong theo chiều kim đồng hồ tới bãi đổ (dừng đổ tải) rồi về cuối hàng chờ;
-//  - chuyển động như xe thật: tăng tốc từ lúc rời máy xúc, giảm tốc vào cua đổ / vào hàng chờ, dừng hẳn khi đổ tải và khi chờ; xe quay theo hướng đường;
+//  - MỌI xe chỉ chạy TRÊN MẠNG ĐƯỜNG trong mỏ (twinNet, làn phải). Xe của một máy xúc lần lượt: từ bãi thải chạy tới điểm xúc của máy xúc đó
+//    (đường ngắn nhất qua các vòng và nhánh nối), xếp hàng vào xúc, đầy tải thì chạy ra BÃI THẢI, dừng đổ tải rồi quay lại — các xe lệch pha nhau
+//    nên rải đều dọc đường chứ không dồn cục quanh máy xúc;
+//  - chuyển động như xe thật: tăng tốc từ lúc rời điểm xúc / bãi thải, giảm tốc vào điểm dừng, dừng hẳn khi đổ tải, khi xúc, khi xếp hàng; xe quay theo hướng đường;
 //  - xe hoạt động không thuộc máy xúc nào chạy liên tục một vòng quanh moong (mỗi xe một tốc độ riêng).
 // Thời gian là giây kể từ lúc mở màn hình (simTime); hàm thuần theo T nên kiểm thử được.
-import { hash01, laneAt, Poly, polyAt, Pt, ROUTE_LEN, routeRun, SLOT_DX, slotPos, Station } from './twinLayout';
+import { hash01, Poly, polyAt, Pt, SLOT_DX, Station } from './twinLayout';
+import { mod } from './twinGeom';
+import { ringPoly, RingId, tripFor } from './twinNet';
 
 export const LOAD_S = 12; // một xe được xúc (giây)
 export const HANDOFF_S = 4; // thời gian xe tiếp theo nhích vào chỗ xúc sau khi xe trước đi
 export const WAIT_TRUCKS = 2; // số xe chờ trong hàng khi đủ xe
 export const SPEED = 30; // px ảnh / giây — tốc độ TRUNG BÌNH khi chạy trên đường (lúc chạy giữa đoạn nhanh hơn ~1,8 lần)
-export const DUMP_S = 6; // dừng đổ tải tối thiểu (giây)
+export const DUMP_S = 6; // dừng đổ tải (giây)
 const SPACING = LOAD_S + HANDOFF_S;
-/** Chạy hết một vòng + dừng đổ tải tối thiểu (giây): chu kỳ một xe không thể ngắn hơn. */
-export const HAUL_MIN_S = Math.ceil(ROUTE_LEN / SPEED) + DUMP_S;
 
 export type Phase = 'loading' | 'waiting' | 'hauling' | 'running';
 export interface Placed {
@@ -30,15 +31,14 @@ export interface Placed {
     load: number;
 }
 
-/** Thời gian chạy một vòng quanh moong của xe chạy liên tục (giây). */
-export const LAP_S = Math.round(ROUTE_LEN / SPEED);
+/** Thời gian chạy một vòng quanh vòng ngoài của xe chạy liên tục (giây). */
+export const LAP_S = Math.round(ringPoly('O').len / SPEED);
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smooth01 = (x: number) => {
     const t = clamp01(x);
     return t * t * (3 - 2 * t);
 };
-const mod = (a: number, m: number) => ((a % m) + m) % m;
 
 /** Hướng đi (dx, dy) → hình xe quay mặt trái/phải + góc nghiêng theo đường (kẹp ±70° để hình không bị lật ngược). */
 export function facing(dx: number, dy: number): { flip: boolean; ang: number } {
@@ -51,13 +51,16 @@ export function facing(dx: number, dy: number): { flip: boolean; ang: number } {
 export interface ExcavatorCycle {
     exId: string;
     at: Pt; // vị trí máy xúc trên ảnh
-    s0: number; // quãng đường (trên đường moong) của chỗ xe vào xúc
+    stNode: number; // đỉnh đường của điểm xúc (xác định chuyến đi: điểm xúc → bãi thải → điểm xúc)
     truckIds: string[]; // thứ tự cố định; xe thứ i lệch pha i·period/n
     period: number;
     haul: number;
     wait: number;
     /** toạ độ hàng chờ (p) lúc bắt đầu chờ, = 0 nếu không phải chờ */
     wait0: number;
+    /** quãng đường từ điểm xúc tới bãi thải (px) và cả chuyến đi+về (px) */
+    out: number;
+    len: number;
 }
 
 /** Toạ độ hàng chờ theo thời gian còn lại tới lượt xúc τ (giây): [0, HANDOFF_S] nhích từ chỗ 1 vào chỗ 0 (êm đầu êm cuối); sau đó đỗ yên, mỗi SPACING giây nhích lên đúng một chỗ. */
@@ -70,19 +73,20 @@ export function queuePos(tau: number): number {
 }
 
 export function buildCycle(exId: string, st: Station, truckIds: string[]): ExcavatorCycle {
+    const trip = tripFor(st.node);
     const n = Math.max(truckIds.length, 1);
     const base = n * SPACING; // đủ xe: máy xúc xúc liên tục
     const waitTarget = Math.min(n - 1, WAIT_TRUCKS) * SPACING;
-    const haul = Math.max(HAUL_MIN_S, base - LOAD_S - waitTarget);
+    const haulMin = Math.ceil(trip.len / SPEED) + DUMP_S; // chạy hết chuyến đi + về ở tốc độ trung bình, cộng dừng đổ tải
+    const haul = Math.max(haulMin, base - LOAD_S - waitTarget);
     const period = Math.max(base, LOAD_S + haul); // ít xe: máy xúc có lúc chờ xe
     const wait = period - LOAD_S - haul;
-    return { exId, at: st.ex, s0: st.s, truckIds, period, haul, wait, wait0: wait > 0 ? queuePos(wait) : 0 };
+    return { exId, at: st.ex, stNode: st.node, truckIds, period, haul, wait, wait0: wait > 0 ? queuePos(wait) : 0, out: trip.dump, len: trip.len };
 }
 
-/** Phần hình học (phụ thuộc cỡ màn hình k = px ảnh / px màn hình): đường đi từ chỗ xúc một vòng moong về cuối hàng chờ (ngay sau chỗ xe chờ cuối). */
-export function cyclePath(c: ExcavatorCycle, k: number): Poly {
-    const tail = c.wait0 * SLOT_DX * k;
-    return routeRun(c.s0, Math.max(ROUTE_LEN - tail, 60));
+/** Chuyến đi + về của xe phục vụ máy xúc này (bắt đầu và kết thúc đúng chỗ đỗ xúc; k chỉ ảnh hưởng đoạn hàng chờ ở cuối). */
+export function cyclePath(c: ExcavatorCycle, _k?: number): Poly {
+    return tripFor(c.stNode).poly;
 }
 
 /** Đường cong tốc độ: y ∈ [0,1] → quãng đường đã đi (0..1), vận tốc bằng 0 ở hai đầu và lớn nhất giữa chặng. */
@@ -104,41 +108,33 @@ function pathHeading(path: Poly, d: number): { dx: number; dy: number } {
     return { dx: (b.x - a.x) / l, dy: (b.y - a.y) / l };
 }
 
-export function cycleTruckAt(c: ExcavatorCycle, i: number, T: number, path: Poly, k: number): Placed {
+export function cycleTruckAt(c: ExcavatorCycle, i: number, T: number, path: Poly, k = 1): Placed {
     const u = phaseTime(c, i, T);
-    if (u < LOAD_S) {
-        const p = slotPos(c.s0, 0, k);
-        return { x: p.x, y: p.y, ...facing(p.dx, p.dy), phase: 'loading', load: u / LOAD_S };
-    }
-    if (u < LOAD_S + c.haul) {
-        const h = u - LOAD_S;
-        const travel = path.len / SPEED;
-        const leg = travel / 2;
-        const dwell = Math.max(c.haul - travel, 0);
-        let d: number;
-        let load: number;
-        if (h < leg) {
-            d = (path.len / 2) * ease(h / leg);
-            load = 1;
-        } else if (h < leg + dwell) {
-            d = path.len / 2;
-            load = 1 - smooth01((h - leg) / Math.max(dwell, 1e-6)); // dừng đổ tải: thùng vơi dần
-        } else {
-            d = path.len / 2 + (path.len / 2) * ease((h - leg - dwell) / leg);
-            load = 0;
-        }
+    const at = (d: number, phase: Phase, load: number): Placed => {
         const a = polyAt(path, d);
         const hd = pathHeading(path, d);
-        return { x: a.x, y: a.y, ...facing(hd.dx, hd.dy), phase: 'hauling', load };
+        return { x: a.x, y: a.y, ...facing(hd.dx, hd.dy), phase, load };
+    };
+    if (u < LOAD_S) return at(0, 'loading', u / LOAD_S);
+    if (u < LOAD_S + c.haul) {
+        const h = u - LOAD_S;
+        const tail = c.wait0 * SLOT_DX * k;
+        const a = c.out;
+        const b = Math.max(path.len - tail - c.out, 1);
+        const travel = Math.max(c.haul - DUMP_S, 1);
+        const ta = (travel * a) / (a + b); // thời gian chạy tới bãi thải; phần còn lại là chạy về — tốc độ như nhau, dư giờ thì chạy chậm lại chứ không đứng đợi ở bãi thải
+        const tb = travel - ta;
+        if (h < ta) return at(a * ease(h / Math.max(ta, 1e-6)), 'hauling', 1);
+        if (h < ta + DUMP_S) return at(a, 'hauling', 1 - smooth01((h - ta) / DUMP_S)); // dừng đổ tải: thùng vơi dần
+        return at(a + b * ease((h - ta - DUMP_S) / Math.max(tb, 1e-6)), 'hauling', 0);
     }
-    const p = slotPos(c.s0, queuePos(c.period - u), k);
-    return { x: p.x, y: p.y, ...facing(p.dx, p.dy), phase: 'waiting', load: 0 };
+    return at(path.len - queuePos(c.period - u) * SLOT_DX * k, 'waiting', 0);
 }
 
 export interface ExcavatorQueue {
     loading: string | null; // xe đang được xúc
     waiting: string[]; // xe chờ nhận tải, theo thứ tự lượt
-    left: string[]; // xe đã rời điểm xúc (đang chạy đi / về)
+    left: string[]; // xe đã rời điểm xúc (đang chạy ra bãi thải / quay về)
 }
 
 export function cycleQueueAt(c: ExcavatorCycle, T: number): ExcavatorQueue {
@@ -154,18 +150,17 @@ export function cycleQueueAt(c: ExcavatorCycle, T: number): ExcavatorQueue {
     return q;
 }
 
-/** Xe chạy liên tục một vòng quanh moong (không thuộc máy xúc nào): cùng chiều với mọi xe, tốc độ và làn hơi khác nhau theo từng xe. */
+/** Xe chạy liên tục một vòng quanh moong (không thuộc máy xúc nào): vòng ngoài hoặc vòng giữa, cùng chiều, tốc độ và làn hơi khác nhau theo từng xe. */
 export function runTruckAt(id: string, T: number): Placed {
+    const ring: RingId = hash01(id, 5) < 0.5 ? 'O' : 'M';
+    const poly = ringPoly(ring, 4 + (hash01(id, 13) < 0.5 ? 0 : 5));
     const v = SPEED * (0.85 + 0.3 * hash01(id, 12));
-    const s = hash01(id, 2) * ROUTE_LEN + v * T;
-    const lane = 4 + (hash01(id, 13) < 0.5 ? 0 : 5);
-    const p = laneAt(s, lane);
-    const a = laneAt(s - 10, lane);
-    const b = laneAt(s + 10, lane);
-    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const t = mod(s, ROUTE_LEN) / ROUTE_LEN;
+    const s = mod(hash01(id, 2) * poly.len + v * T, poly.len);
+    const p = polyAt(poly, s);
+    const hd = pathHeading({ ...poly, len: poly.len }, s);
+    const t = s / poly.len;
     const load = t < 0.45 ? 1 : t > 0.55 ? 0 : 1 - (t - 0.45) / 0.1;
-    return { x: p.x, y: p.y, ...facing((b.x - a.x) / l, (b.y - a.y) / l), phase: 'running', load };
+    return { x: p.x, y: p.y, ...facing(hd.dx, hd.dy), phase: 'running', load };
 }
 
 /** Đồng hồ mô phỏng: giây kể từ lúc nạp trang. Người dùng tắt hiệu ứng động của hệ điều hành → đứng yên (luôn là 0). */
@@ -174,4 +169,3 @@ export function simTime(): number {
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 0;
     return (performance.now() - T0) / 1000;
 }
-
