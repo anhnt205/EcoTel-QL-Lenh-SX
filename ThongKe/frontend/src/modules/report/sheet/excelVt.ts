@@ -11,6 +11,14 @@ const VT_EXCEL = data as unknown as Record<string, Record<string, Record<string,
 /** Cùng một xe nhưng ghi khác nhau: "Scan-0929" (Excel) / "S0929" / "Scan-929" (danh mục). */
 export const vehicleKey = (name: string) => name.trim().toUpperCase().replace(/^(SCAN|S)[- ]?0*(?=\d)/, "S");
 
+/** Số gõ tay của MỘT xe (dùng cho bản tổng hợp): null = tháng / đơn vị không có file Excel; undefined = có file nhưng xe không ghi số. */
+export function vtExcelValue(unit: string, period: string, vehicle: string, col: number): number | null | undefined {
+  const month = VT_EXCEL[`NLTH-QTNL-${unit.replace(/^PX/, "")}`]?.[period];
+  if (!month) return null;
+  const key = vehicleKey(vehicle);
+  return Object.entries(month).find(([name]) => vehicleKey(name) === key)?.[1][String(col)];
+}
+
 /** Ô nạp sẵn của tờ đang có các xe `names` (xe đầu ở dòng `bodyFrom`); tháng không có file Excel → null. */
 export function vtExcelCells(code: string, period: string, names: string[], bodyFrom: number): Overrides | null {
   const month = VT_EXCEL[code]?.[period];

@@ -27,6 +27,7 @@ import { colLetter, type Overrides, type SheetModel } from "./sheetModel";
 import { loadSheetModel } from "./sheetModels";
 import { excelModel, excelMonth } from "./excelMonth";
 import { vtExcelCells } from "./excelVt";
+import { THNL_CODE, thnlBound, thnlRequest } from "./thnl";
 import { buildRowDynModel, cleanRowLayout, ROW_DYN_SPECS, rowDynLayout, rowDynRequest, rowDynSources, type RowGroup } from "./rowDynamic";
 import { buildTongHopModel, cleanThLayout, loadTongHop, TONG_HOP_CODE, tongHopBound, UNIT_SPECS, type ThSection } from "./tongHop";
 
@@ -116,7 +117,11 @@ export default function SheetReportPage({
   const excel = saved.isSuccess && (editing?.period !== period || doc?.excel === true) ? excelMonth(code, period) : null;
   // Biểu nghiệm thu nhiên liệu STTT / Khoan / CKCĐ (2026-12-23): hàng tự sinh theo danh mục máy của đơn vị, nhóm theo nhóm máy (rowDynamic)
   const rowDyn = excel ? undefined : ROW_DYN_SPECS[code];
-  const request = dyn
+  // Báo cáo quyết toán NL Vận tải (2026-12-28): cột có nguồn cộng theo phân xưởng × chủng loại xe (thnl), cột còn lại gõ tay
+  const isThnl = code === THNL_CODE;
+  const request = isThnl
+    ? thnlRequest()
+    : dyn
     ? paRequest(dyn, paPick)
     : rowDyn
       ? rowDynRequest(rowDyn)
@@ -128,7 +133,7 @@ export default function SheetReportPage({
     queryKey: ["sheet-data", year, month, JSON.stringify(request), catalogUnits?.join(",") ?? ""],
     queryFn: () => conveyorService.sheetData(year, month, request, catalogUnits),
     staleTime: 0,
-    enabled: !th && !excel,
+    enabled: !th && (!excel || isThnl),
   });
   const thData = useQuery({ queryKey: ["ntnl-tong-hop", year, month], queryFn: () => loadTongHop(year, month), staleTime: 0, enabled: th });
   const paAll = useMemo(() => (isPa && sheetData.data ? paCombos(sheetData.data.values as SourceValues, sheetData.data.unitNames ?? {}) : []), [isPa, sheetData.data]);
@@ -165,8 +170,8 @@ export default function SheetReportPage({
   const thModel = useMemo(() => (th && model.data ? buildTongHopModel(model.data, thSections) : undefined), [th, model.data, thJson]); // eslint-disable-line react-hooks/exhaustive-deps
   const rowModel = useMemo(() => (rowDyn && model.data ? buildRowDynModel(model.data, rowDyn, rowGroups) : undefined), [rowDyn, model.data, rowJson]); // eslint-disable-line react-hooks/exhaustive-deps
   const sources = useMemo(
-    () => (dyn ? paSources(layout, dynFilters(dyn, paPick)) : rowDyn ? rowDynSources(rowDyn, rowGroups) : th || excel ? EMPTY_SOURCES : ownSources),
-    [dyn, rowDyn, th, excel, layoutJson, rowJson, ownSources, paPick], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (dyn ? paSources(layout, dynFilters(dyn, paPick)) : rowDyn ? rowDynSources(rowDyn, rowGroups) : th || excel || isThnl ? EMPTY_SOURCES : ownSources),
+    [dyn, rowDyn, th, excel, isThnl, layoutJson, rowJson, ownSources, paPick], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Cột tự thêm (FLEX_COLUMNS): tờ = mẫu đã chèn các cột thêm theo cấu hình cột của nguồn số (nhớ theo máy, lưu kèm từng bản)
   const flex = excel ? undefined : FLEX_COLUMNS[code];
@@ -223,7 +228,7 @@ export default function SheetReportPage({
   // bộ lọc mặc định ghi bằng mã (chủng loại có chữ CN, nơi dỡ tải Băng tải., vỉa đuôi .BUN…) → chọn sẵn trong ô danh sách khi đã có danh mục
   // (chỉ cấu hình đang dùng, không đụng bản đã lưu đang xem)
   useEffect(() => {
-    if (!sourceOpts.data || !live || excel) return;
+    if (!sourceOpts.data || !live || excel || isThnl) return;
     if (dyn) {
       const p = resolveDynPick(dyn, paPick, sourceOpts.data); // Nhóm vỉa / Chủng loại hàng chọn sẵn theo mẫu
       if (p !== paPick) setPaPick(p);
@@ -235,9 +240,9 @@ export default function SheetReportPage({
   }, [sourceOpts.data, sources, live, paPick]);
   // tờ có nguồn số khai sẵn: cố định cột (fixColumns) — cấu hình nhớ trên máy từng bị dời / thêm / bỏ cột thì đưa về đúng bộ cột của mẫu;
   // tờ có cột tự thêm (PA: J, L, N) thì dời theo các cột đã thêm
-  const fixed = hasFixedColumns(code) || isPa || !!rowDyn || th;
+  const fixed = hasFixedColumns(code) || isPa || !!rowDyn || th || isThnl;
   useEffect(() => {
-    if (!fixed || !base || isPa || rowDyn || th || excel) return;
+    if (!fixed || !base || isPa || rowDyn || th || excel || isThnl) return;
     let next = fixColumns(sources, code);
     if (flex && sources.columns) {
       const plain = groupsFor({ ...sources, columns: undefined });
@@ -284,9 +289,10 @@ export default function SheetReportPage({
     </div>
   );
   const [snapshotBound, setSnapshotBound] = useState<Overrides>({});
+  const thnl = useMemo(() => (isThnl && sheet && sheetData.data ? thnlBound(sheet, sheetData.data, period) : null), [isThnl, sheet, sheetData.data, period]);
   const liveBound = useMemo(
-    () => (th ? tongHopBound(thSections) : sheet && sheetData.data ? boundCells(sheet, sources, sheetData.data.values as SourceValues, year, month) : {}),
-    [th, thJson, sheet, sheetData.data, sources, year, month], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (isThnl ? (thnl?.cells ?? {}) : th ? tongHopBound(thSections) : sheet && sheetData.data ? boundCells(sheet, sources, sheetData.data.values as SourceValues, year, month) : {}),
+    [isThnl, thnl, th, thJson, sheet, sheetData.data, sources, year, month], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const bound = live ? liveBound : snapshotBound;
 
@@ -522,7 +528,13 @@ export default function SheetReportPage({
                   <SheetColumnsPanel model={base} anchors={flex} groups={groupsFor(sources)} onChange={changeColumns} />
                 </Section>
               )}
-              {excel && (
+              {isThnl && (
+                <div className="rounded border border-sky-200 bg-sky-50 p-2 text-xs text-sky-900" data-testid="thnl-note">
+                  Cung độ, m3, Tkm, tấn than, NLĐM, nhiên liệu thực hiện và ca xe cộng từ phần mềm theo phân xưởng và chủng loại xe; dòng cộng tự tính. Dầu nhờn, mỡ, xe phục vụ gõ tay{excel ? " (tháng này nạp sẵn theo file Excel)" : ""}.
+                  {live && !!thnl?.missing.length && <div className="mt-1 text-amber-700">Xe chưa vào dòng nào của mẫu: {thnl.missing.slice(0, 8).join("; ")}{thnl.missing.length > 8 ? ` và ${thnl.missing.length - 8} xe nữa` : ""}.</div>}
+                </div>
+              )}
+              {excel && !isThnl && (
                 <p className="rounded border border-sky-200 bg-sky-50 p-2 text-xs text-sky-900" data-testid="sheet-excel-month">
                   Tháng này hiện đúng bảng và số của file Excel: mọi số là ô nhập, sửa hoặc dán (Ctrl+V, hoặc chuột phải → Dán) được cả khối; ô tổng tự tính lại. Không lấy số tự động.
                 </p>
@@ -589,7 +601,7 @@ export default function SheetReportPage({
                   loading={sheetData.isFetching && live}
                   fixed={fixed}
                   onReset={fixed && !isPa && !rowDyn ? () => changeSources(defaultSourcesFor(code)) : undefined}
-                  readOnly={isPa || (!!rowDyn && !rowDyn.vt) || th}
+                  readOnly={isPa || (!!rowDyn && !rowDyn.vt) || th || isThnl}
                 />
                 {!live && editing && (
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
