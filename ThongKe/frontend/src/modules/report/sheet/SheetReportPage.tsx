@@ -109,9 +109,10 @@ export default function SheetReportPage({
   };
   // bản đã lưu đang sửa (nút Chỉnh sửa)
   const [editing, setEditing] = useState<VersionDetail | null>(null);
-  // Tháng có số từ Excel (2026-12-28): đúng bố cục sheet, mọi số gõ / dán được; bản đã lưu theo cách cũ thì giữ cách cũ
+  // Tháng có số từ Excel (2026-12-28): đúng bố cục sheet, mọi số gõ / dán được. Bản lưu theo cách cũ không che số Excel — vẫn mở lại được
+  // từ lịch sử phiên bản (khi đó hiện đúng như lúc lưu).
   const doc = (editing?.period === period ? editing.data : saved.data?.savedPeriod === period ? saved.data.data : null) as { excel?: boolean } | null;
-  const excel = saved.isSuccess && (!doc || doc.excel === true) ? excelMonth(code, period) : null;
+  const excel = saved.isSuccess && (editing?.period !== period || doc?.excel === true) ? excelMonth(code, period) : null;
   // Biểu nghiệm thu nhiên liệu STTT / Khoan / CKCĐ (2026-12-23): hàng tự sinh theo danh mục máy của đơn vị, nhóm theo nhóm máy (rowDynamic)
   const rowDyn = excel ? undefined : ROW_DYN_SPECS[code];
   const request = dyn
@@ -189,7 +190,7 @@ export default function SheetReportPage({
   /** ô của một bản lưu với cấu hình cột khác → toạ độ của cấu hình đang dùng */
   const toCurrent = (c: Overrides, cfg: SourcesConfig): Overrides => (base && flex ? remapOverrides(c, (col) => remapCol(base, flex, groupsFor(cfg), groupsFor(sources), col)) : c);
   const seeded: Overrides = excel?.cells ?? NO_CELLS;
-  const savedCells = saved.data?.savedPeriod === period ? toCurrent(cellsOf(saved.data.data), sourcesOf(saved.data.data)) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
+  const savedCells = saved.data?.savedPeriod === period && (!excel || doc?.excel) ? toCurrent(cellsOf(saved.data.data), sourcesOf(saved.data.data)) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
   const cells = drafts[period] ?? savedCells;
   const head = headDrafts[period] ?? (saved.data?.savedPeriod === period ? headOf(saved.data.data, year, month) : defaultHeadTexts(code, year, month));
   const sign = signDrafts[period] ?? (saved.data?.savedPeriod === period ? signOf(saved.data.data) : defaultSign());
@@ -329,9 +330,9 @@ export default function SheetReportPage({
     setSnapLayoutJson(
       isPa
         ? JSON.stringify(cleanLayout((v.data as { layout?: unknown } | null)?.layout))
-        : rowDyn
+        : ROW_DYN_SPECS[code]
           ? JSON.stringify(cleanRowLayout((v.data as { rowLayout?: unknown } | null)?.rowLayout))
-          : th
+          : code === TONG_HOP_CODE
             ? JSON.stringify(cleanThLayout((v.data as { thLayout?: unknown } | null)?.thLayout))
             : "null",
     );
@@ -411,20 +412,22 @@ export default function SheetReportPage({
     const vCells = { ...vBound, ...cellsOf(viewing.data) };
     const vAuto = new Set(Object.keys(vBound).filter((k) => !(k in cellsOf(viewing.data))));
     const vx = (viewing.data as { excel?: boolean } | null)?.excel ? excelMonth(code, viewing.period) : null;
-    const vRows = rowDyn ? cleanRowLayout((viewing.data as { rowLayout?: unknown } | null)?.rowLayout) : null;
-    const vTh = th ? cleanThLayout((viewing.data as { thLayout?: unknown } | null)?.thLayout) : null;
+    const vRowDyn = vx ? undefined : ROW_DYN_SPECS[code];
+    const vThOn = !vx && code === TONG_HOP_CODE;
+    const vRows = vRowDyn ? cleanRowLayout((viewing.data as { rowLayout?: unknown } | null)?.rowLayout) : null;
+    const vTh = vThOn ? cleanThLayout((viewing.data as { thLayout?: unknown } | null)?.thLayout) : null;
     const vSheet = shownOf(
       vx && model.data
         ? excelModel(model.data, vx)
         : isPa
-        ? buildPaModel(cleanLayout((viewing.data as { layout?: unknown } | null)?.layout) ?? [])
-        : rowDyn && vRows && model.data
-          ? buildRowDynModel(model.data, rowDyn, vRows)
-          : th && vTh && model.data
-            ? buildTongHopModel(model.data, vTh)
-          : rowDyn || th
-            ? model.data // bản lưu trước khi dựng hàng theo máy / theo biểu đơn vị: theo mẫu cũ
-            : sheetFor(sourcesOf(viewing.data)),
+          ? buildPaModel(cleanLayout((viewing.data as { layout?: unknown } | null)?.layout) ?? [])
+          : vRowDyn && vRows && model.data
+            ? buildRowDynModel(model.data, vRowDyn, vRows)
+            : vThOn && vTh && model.data
+              ? buildTongHopModel(model.data, vTh)
+              : vRowDyn || vThOn || excel
+                ? model.data // bản lưu trước khi dựng hàng theo máy / theo biểu đơn vị / theo Excel: theo mẫu cũ
+                : sheetFor(sourcesOf(viewing.data)),
     );
     const vHead = paperHead ? headOf(viewing.data, vy, vm) : undefined;
     const vSign = signed ? signOf(viewing.data) : undefined;
