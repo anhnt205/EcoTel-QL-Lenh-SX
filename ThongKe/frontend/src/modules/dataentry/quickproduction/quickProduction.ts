@@ -72,11 +72,13 @@ export interface QuickProductionRow {
   tonQa?: number | null;
   /** Tấn (TT) — Sàng tuyển tiêu thụ */
   tonTt?: number | null;
-  // Nhiên liệu nhanh (2026-12-27), lít — một dòng = một phiếu (ngày, ca, xe / máy xúc), số người nhập ghi
+  // Nhiên liệu nhanh (2026-12-27), lít — một dòng = một phiếu (ngày, ca, xe / máy xúc), số người nhập ghi; `fuel` = tiêu hao theo ĐM (chỉ Vận tải)
   fuelStart?: number | null;
   fuelReceived?: number | null;
   fuelEnd?: number | null;
   fuelUsed?: number | null;
+  /** tiêu thụ − định mức */
+  fuelDiff?: number | null;
 }
 
 /** Trường để lọc / gom nhóm (gồm cả THÁNG và NGÀY suy từ `date`). */
@@ -104,7 +106,7 @@ export type DimKey =
   | "densityQa"
   | "densityNoQa";
 
-export type MeasureKey = "trips" | "shiftVehicles" | "m3" | "ton" | "tkm" | "fuel" | "tonQa" | "tonTt" | "fuelStart" | "fuelReceived" | "fuelEnd" | "fuelUsed";
+export type MeasureKey = "trips" | "shiftVehicles" | "m3" | "ton" | "tkm" | "fuel" | "tonQa" | "tonTt" | "fuelStart" | "fuelReceived" | "fuelEnd" | "fuelUsed" | "fuelDiff";
 
 export const DIM_LABEL: Record<DimKey, string> = {
   // tên ô lọc theo chủ dự án (2026-12-06)
@@ -152,6 +154,7 @@ export const MEASURES: Record<MeasureKey, MeasureDef> = {
   fuelReceived: { key: "fuelReceived", label: "NL lĩnh", scale: 0 },
   fuelEnd: { key: "fuelEnd", label: "NL tồn cuối", scale: 0 },
   fuelUsed: { key: "fuelUsed", label: "NL tiêu thụ", scale: 0 },
+  fuelDiff: { key: "fuelDiff", label: "Chênh lệch", scale: 0 },
 };
 
 export interface SideConfig {
@@ -207,7 +210,7 @@ export const SIDE_CONFIG: Record<QuickSide, SideConfig> = {
     title: "NHIÊN LIỆU NHANH — VẬN TẢI",
     filters: ["year", "month", "day", "shift", "pxvt", "vehicleTypeRank", "vehicleCode"],
     groupBy: "vehicleCode",
-    measures: ["trips", "fuelStart", "fuelReceived", "fuelEnd", "fuelUsed"],
+    measures: ["trips", "fuelStart", "fuelReceived", "fuelEnd", "fuelUsed", "fuel", "fuelDiff"],
     detailLead: ["day", "shift", "vehicleCode"],
     detailRest: ["pxvt", "vehicleTypeRank"],
     fuelSheet: true,
@@ -266,7 +269,7 @@ export interface PivotLine {
   count: number;
 }
 
-const zero = (): Record<MeasureKey, number> => ({ trips: 0, shiftVehicles: 0, m3: 0, ton: 0, tkm: 0, fuel: 0, tonQa: 0, tonTt: 0, fuelStart: 0, fuelReceived: 0, fuelEnd: 0, fuelUsed: 0 });
+const zero = (): Record<MeasureKey, number> => ({ trips: 0, shiftVehicles: 0, m3: 0, ton: 0, tkm: 0, fuel: 0, tonQa: 0, tonTt: 0, fuelStart: 0, fuelReceived: 0, fuelEnd: 0, fuelUsed: 0, fuelDiff: 0 });
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 /** Ký tự nối các giá trị của khoá nhóm khi gom theo NHIỀU trường (không bao giờ xuất hiện trong dữ liệu). */

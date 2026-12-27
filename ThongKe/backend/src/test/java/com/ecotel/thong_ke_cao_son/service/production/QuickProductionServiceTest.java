@@ -84,8 +84,8 @@ class QuickProductionServiceTest {
     }
 
     @Test
-    void quickFuelIsOneRowPerReportWithEnteredFuelOnly() {
-        // 2026-12-27 "Nhiên liệu nhanh": một phiếu 2 chuyến → 1 dòng, chỉ số người nhập ghi (không định mức / quyết toán)
+    void quickFuelIsOneRowPerReportWithEnteredFuelAndNorm() {
+        // 2026-12-27 "Nhiên liệu nhanh": một phiếu 2 chuyến → 1 dòng; số người nhập ghi + NL theo ĐM cộng từ các chuyến (chênh lệch = tiêu thụ − ĐM, chưa có quyết toán)
         LocalDate d = LocalDate.of(2026, 12, 3);
         TransportReportTrip a = trip(1, d, 1, "106", 2);
         TransportReportTrip b = trip(2, d, 1, "106", 3);
@@ -95,6 +95,10 @@ class QuickProductionServiceTest {
         a.getTransportReport().setFuelEnding(250.0);
         a.getTransportReport().recalculateFuelUsed();
         TransportReportTrip noFuel = trip(3, d, 2, "107", 4);
+        when(base.calculate(any())).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX").build());
+        when(matrix.getGridAt(anyString(), any())).thenReturn(MatrixGridResponse.builder().code("DMNL").build());
+        when(fuel.calculate(any(), any(), any(), any())).thenReturn(FuelResult.builder()
+                .baseConsumption(new BigDecimal("100")).totalBeforeAdjustment(new BigDecimal("110")).build());
 
         QuickProductionService.FuelSheet r = service.computeTransportFuel(List.of(a, b, noFuel));
 
@@ -105,7 +109,11 @@ class QuickProductionServiceTest {
         assertEquals(0, first.fuelReceived().compareTo(new BigDecimal("200")));
         assertEquals(0, first.fuelEnd().compareTo(new BigDecimal("250")));
         assertEquals(0, first.fuelUsed().compareTo(new BigDecimal("250")));
+        assertEquals(0, first.fuel().compareTo(new BigDecimal("200")));
+        assertEquals(0, first.fuelDiff().compareTo(first.fuelUsed().subtract(new BigDecimal("200"))));
         assertNull(first.issue());
+        // phiếu chưa khai nhiên liệu vẫn có định mức
+        assertEquals(0, r.rows().get(1).fuel().compareTo(new BigDecimal("100")));
         assertNull(r.rows().get(1).fuelUsed());
         assertEquals(QuickProductionService.NO_FUEL_ENTERED, r.rows().get(1).issue());
         assertEquals(1, r.failedTrips());

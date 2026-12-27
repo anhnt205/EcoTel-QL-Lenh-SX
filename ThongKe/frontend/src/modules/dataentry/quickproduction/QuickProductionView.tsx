@@ -268,7 +268,7 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
                     title={`Bấm để lọc tất cả ${unit} bị báo`}
                     className={cn("mb-0.5 block w-full text-left font-semibold hover:underline", activeIssue === ALL_ISSUES && "underline")}
                   >
-                    {data?.failedTrips ?? 0} {cfg.fuelSheet ? "phiếu thiếu số liệu:" : "chuyến chưa tính được m3 / tấn / Tkm (vẫn tính Số chuyến, Ca xe):"}
+                    {data?.failedTrips ?? 0} {cfg.fuelSheet ? "phiếu thiếu số liệu (chênh lệch tính vế thiếu là 0):" : "chuyến chưa tính được m3 / tấn / Tkm (vẫn tính Số chuyến, Ca xe):"}
                     <span className="ml-2 font-normal text-amber-700 dark:text-amber-400">
                       {activeIssue ? "đang lọc — bấm lại dòng đã chọn để bỏ" : `bấm để xem các ${unit} này`}
                     </span>
