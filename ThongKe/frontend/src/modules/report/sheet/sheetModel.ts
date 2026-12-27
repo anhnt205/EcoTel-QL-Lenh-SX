@@ -150,6 +150,13 @@ export function parseNumber(s: string): number | null {
   return Number.isFinite(n) ? (pct ? n / 100 : n) : null;
 }
 
+/** Chữ dán có nhiều ô (chép từ Excel: cột cách nhau tab, dòng cách nhau xuống dòng) → bảng các ô đã cắt trắng; chỉ một ô → null (dán như thường). */
+export function pasteBlock(text: string): string[][] | null {
+  const lines = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+  if (!lines.includes("\t") && !lines.includes("\n")) return null;
+  return lines.split("\n").map((l) => l.split("\t").map((v) => v.trim()));
+}
+
 export function rawOf(p: Prepared, o: Overrides, r: number, c: number, year: number, month: number): Raw {
   const k = keyOf(r, c);
   if (k in o) {

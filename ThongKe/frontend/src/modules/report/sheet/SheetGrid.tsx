@@ -1,7 +1,7 @@
 import { findSignSlots, type FootCell, type SheetSlot } from "./sheetSignSlots";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Minus, Plus, ScanLine } from "lucide-react";
-import { cellFormat, evaluator, formatValue, keyOf, noFrame, parseNumber, prepare, rawOf, strayCols, tableBox, visibleMerges, type Overrides, type SheetModel } from "./sheetModel";
+import { cellFormat, evaluator, formatValue, keyOf, noFrame, parseNumber, pasteBlock, prepare, rawOf, strayCols, tableBox, visibleMerges, type Overrides, type SheetModel } from "./sheetModel";
 import { sheetHeadingNeed } from "./sheetHeading";
 import { NATION_LINES, ORG_LINES, placeLine } from "@/lib/paperHeading";
 import type { HeadTexts } from "./sheetPaperHead";
@@ -97,6 +97,29 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
     const nr = move === "down" ? Math.min(r + 1, model.rows) : r;
     const nc = move === "right" ? Math.min(c + 1, model.cols) : c;
     setEdit({ r: nr, c: nc, draft: draftOf(nr, nc) });
+  };
+
+  // dán cả khối ô chép từ Excel (2026-12-28): bắt đầu từ ô đang nhập, đi theo cột / dòng đang hiện; ô công thức của mẫu giữ nguyên
+  const paste = (r: number, c: number, text: string): boolean => {
+    const block = pasteBlock(text);
+    if (!block) return false;
+    const top = rowsList.indexOf(r);
+    const left = cols.indexOf(c);
+    if (top < 0 || left < 0) return false;
+    block.forEach((line, i) => {
+      const rr = rowsList[top + i];
+      if (rr === undefined) return;
+      line.forEach((value, j) => {
+        const cc = cols[left + j];
+        if (cc === undefined || layout.covered.has(rr * 4096 + cc)) return;
+        const raw = rawOf(prepared, overrides, rr, cc, year, month);
+        if ((raw.kind === "formula" && !raw.user) || (!value && raw.kind === "empty")) return;
+        const n = parseNumber(value);
+        onChange?.(keyOf(rr, cc), n !== null && !value.endsWith("%") ? n : value);
+      });
+    });
+    setEdit(null);
+    return true;
   };
 
   // chỗ ký có sẵn của mẫu (khi tờ không dùng khối ký riêng `sign`): đánh dấu để Trình duyệt chọn người theo đúng chức danh
@@ -228,6 +251,9 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
                         autoFocus
                         value={edit.draft}
                         onChange={(e) => setEdit({ ...edit, draft: e.target.value })}
+                        onPaste={(e) => {
+                          if (paste(rr, c, e.clipboardData.getData("text"))) e.preventDefault();
+                        }}
                         onBlur={() => editRef.current?.r === rr && editRef.current.c === c && commit()}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") { e.preventDefault(); commit("down"); }

@@ -25,7 +25,7 @@ import SheetGrid from "./SheetGrid";
 import { exportSheet } from "./sheetExcel";
 import { colLetter, type Overrides, type SheetModel } from "./sheetModel";
 import { loadSheetModel } from "./sheetModels";
-import { seedCells } from "./sheetSeeds";
+import { excelModel, excelMonth } from "./excelMonth";
 import { buildRowDynModel, cleanRowLayout, ROW_DYN_SPECS, rowDynLayout, rowDynRequest, rowDynSources, type RowGroup } from "./rowDynamic";
 import { buildTongHopModel, cleanThLayout, loadTongHop, TONG_HOP_CODE, tongHopBound, UNIT_SPECS, type ThSection } from "./tongHop";
 
@@ -35,6 +35,7 @@ const cellsOf = (data: unknown): Overrides => {
 };
 
 const sourcesOf = (data: unknown): SourcesConfig => cleanSources((data as { sources?: unknown } | null)?.sources);
+const NO_CELLS: Overrides = {};
 const boundOf = (v: VersionDetail | null): Overrides => {
   const b = (v?.snapshot as { bound?: unknown } | undefined)?.bound;
   return b && typeof b === "object" ? (b as Overrides) : {};
@@ -106,21 +107,26 @@ export default function SheetReportPage({
       /* trình duyệt chặn lưu — bỏ qua */
     }
   };
+  // bản đã lưu đang sửa (nút Chỉnh sửa)
+  const [editing, setEditing] = useState<VersionDetail | null>(null);
+  // Tháng có số từ Excel (2026-12-28): đúng bố cục sheet, mọi số gõ / dán được; bản đã lưu theo cách cũ thì giữ cách cũ
+  const doc = (editing?.period === period ? editing.data : saved.data?.savedPeriod === period ? saved.data.data : null) as { excel?: boolean } | null;
+  const excel = saved.isSuccess && (!doc || doc.excel === true) ? excelMonth(code, period) : null;
   // Biểu nghiệm thu nhiên liệu STTT / Khoan / CKCĐ (2026-12-23): hàng tự sinh theo danh mục máy của đơn vị, nhóm theo nhóm máy (rowDynamic)
-  const rowDyn = ROW_DYN_SPECS[code];
+  const rowDyn = excel ? undefined : ROW_DYN_SPECS[code];
   const request = dyn
     ? paRequest(dyn, paPick)
     : rowDyn
       ? rowDynRequest(rowDyn)
-      : ownSources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(ownSources, s) }));
+      : (excel ? EMPTY_SOURCES : ownSources).items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(ownSources, s) }));
   const catalogUnits = rowDyn && !rowDyn.vt ? [rowDyn.unit] : undefined;
   // Báo cáo quyết toán NL Khai thác (2026-12-23): thân biểu = các biểu đơn vị đã lưu của tháng (tongHop) — không lấy số trực tiếp từ kết quả tính
-  const th = code === TONG_HOP_CODE;
+  const th = !excel && code === TONG_HOP_CODE;
   const sheetData = useQuery({
     queryKey: ["sheet-data", year, month, JSON.stringify(request), catalogUnits?.join(",") ?? ""],
     queryFn: () => conveyorService.sheetData(year, month, request, catalogUnits),
     staleTime: 0,
-    enabled: !th,
+    enabled: !th && !excel,
   });
   const thData = useQuery({ queryKey: ["ntnl-tong-hop", year, month], queryFn: () => loadTongHop(year, month), staleTime: 0, enabled: th });
   const paAll = useMemo(() => (isPa && sheetData.data ? paCombos(sheetData.data.values as SourceValues, sheetData.data.unitNames ?? {}) : []), [isPa, sheetData.data]);
@@ -157,13 +163,14 @@ export default function SheetReportPage({
   const thModel = useMemo(() => (th && model.data ? buildTongHopModel(model.data, thSections) : undefined), [th, model.data, thJson]); // eslint-disable-line react-hooks/exhaustive-deps
   const rowModel = useMemo(() => (rowDyn && model.data ? buildRowDynModel(model.data, rowDyn, rowGroups) : undefined), [rowDyn, model.data, rowJson]); // eslint-disable-line react-hooks/exhaustive-deps
   const sources = useMemo(
-    () => (dyn ? paSources(layout, dynFilters(dyn, paPick)) : rowDyn ? rowDynSources(rowDyn, rowGroups) : th ? EMPTY_SOURCES : ownSources),
-    [dyn, rowDyn, th, layoutJson, rowJson, ownSources, paPick], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (dyn ? paSources(layout, dynFilters(dyn, paPick)) : rowDyn ? rowDynSources(rowDyn, rowGroups) : th || excel ? EMPTY_SOURCES : ownSources),
+    [dyn, rowDyn, th, excel, layoutJson, rowJson, ownSources, paPick], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Cột tự thêm (FLEX_COLUMNS): tờ = mẫu đã chèn các cột thêm theo cấu hình cột của nguồn số (nhớ theo máy, lưu kèm từng bản)
-  const flex = FLEX_COLUMNS[code];
+  const flex = excel ? undefined : FLEX_COLUMNS[code];
   const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
-  const base = isPa ? paModel : rowDyn ? rowModel : th ? thModel : model.data;
+  const excelBase = useMemo(() => (excel && model.data ? excelModel(model.data, excel) : undefined), [excel, model.data]);
+  const base = isPa ? paModel : rowDyn ? rowModel : th ? thModel : excel ? excelBase : model.data;
   const groupsFor = (cfg: SourcesConfig): ColumnGroups => (base && flex ? resolveGroups(base, flex, cfg.columns) : {});
   const sheetFor = (cfg: SourcesConfig): SheetModel | undefined => (base && flex ? expandColumns(base, flex, groupsFor(cfg)) : base);
   const sheet = useMemo(() => sheetFor(sources), // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -181,8 +188,7 @@ export default function SheetReportPage({
   const [signDrafts, setSignDrafts] = useState<Record<string, SheetSign>>({});
   /** ô của một bản lưu với cấu hình cột khác → toạ độ của cấu hình đang dùng */
   const toCurrent = (c: Overrides, cfg: SourcesConfig): Overrides => (base && flex ? remapOverrides(c, (col) => remapCol(base, flex, groupsFor(cfg), groupsFor(sources), col)) : c);
-  // số tháng 11 của file Excel nằm theo hàng của mẫu cũ — tờ dựng hàng theo máy không nạp
-  const seeded = useMemo(() => (sheet && !rowDyn && !th ? seedCells(code, period, sheet, sources) : {}), [sheet, code, period, sources, rowDyn, th]);
+  const seeded: Overrides = excel?.cells ?? NO_CELLS;
   const savedCells = saved.data?.savedPeriod === period ? toCurrent(cellsOf(saved.data.data), sourcesOf(saved.data.data)) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
   const cells = drafts[period] ?? savedCells;
   const head = headDrafts[period] ?? (saved.data?.savedPeriod === period ? headOf(saved.data.data, year, month) : defaultHeadTexts(code, year, month));
@@ -210,7 +216,7 @@ export default function SheetReportPage({
   // bộ lọc mặc định ghi bằng mã (chủng loại có chữ CN, nơi dỡ tải Băng tải., vỉa đuôi .BUN…) → chọn sẵn trong ô danh sách khi đã có danh mục
   // (chỉ cấu hình đang dùng, không đụng bản đã lưu đang xem)
   useEffect(() => {
-    if (!sourceOpts.data || !live) return;
+    if (!sourceOpts.data || !live || excel) return;
     if (dyn) {
       const p = resolveDynPick(dyn, paPick, sourceOpts.data); // Nhóm vỉa / Chủng loại hàng chọn sẵn theo mẫu
       if (p !== paPick) setPaPick(p);
@@ -224,7 +230,7 @@ export default function SheetReportPage({
   // tờ có cột tự thêm (PA: J, L, N) thì dời theo các cột đã thêm
   const fixed = hasFixedColumns(code) || isPa || !!rowDyn || th;
   useEffect(() => {
-    if (!fixed || !base || isPa || rowDyn || th) return;
+    if (!fixed || !base || isPa || rowDyn || th || excel) return;
     let next = fixColumns(sources, code);
     if (flex && sources.columns) {
       const plain = groupsFor({ ...sources, columns: undefined });
@@ -278,7 +284,6 @@ export default function SheetReportPage({
   const bound = live ? liveBound : snapshotBound;
 
   const [screen, setScreen] = useState<"edit" | "view">("edit");
-  const [editing, setEditing] = useState<VersionDetail | null>(null);
   const [viewing, setViewing] = useState<VersionDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
@@ -292,7 +297,7 @@ export default function SheetReportPage({
   const save = async (asNew: boolean) => {
     setBusy(true);
     try {
-      const body = { period, data: { cells, sources, ...(paperHead ? { head } : {}), ...(signed ? { sign } : {}), ...(isPa ? { layout, pick: paPick } : {}), ...(rowDyn ? { rowLayout: rowGroups } : {}), ...(th ? { thLayout: thSections } : {}) } as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
+      const body = { period, data: { cells, sources, ...(excel ? { excel: true } : {}), ...(paperHead ? { head } : {}), ...(signed ? { sign } : {}), ...(isPa ? { layout, pick: paPick } : {}), ...(rowDyn ? { rowLayout: rowGroups } : {}), ...(th ? { thLayout: thSections } : {}) } as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
       const result = !asNew && editing ? await conveyorService.updateVersion(reportKey, editing.id, body) : await conveyorService.createVersion(reportKey, body);
       setDrafts(({ [period]: _done, ...rest }) => rest);
       setHeadDrafts(({ [period]: _h, ...rest }) => rest);
@@ -405,10 +410,13 @@ export default function SheetReportPage({
     const vBound = boundOf(viewing);
     const vCells = { ...vBound, ...cellsOf(viewing.data) };
     const vAuto = new Set(Object.keys(vBound).filter((k) => !(k in cellsOf(viewing.data))));
+    const vx = (viewing.data as { excel?: boolean } | null)?.excel ? excelMonth(code, viewing.period) : null;
     const vRows = rowDyn ? cleanRowLayout((viewing.data as { rowLayout?: unknown } | null)?.rowLayout) : null;
     const vTh = th ? cleanThLayout((viewing.data as { thLayout?: unknown } | null)?.thLayout) : null;
     const vSheet = shownOf(
-      isPa
+      vx && model.data
+        ? excelModel(model.data, vx)
+        : isPa
         ? buildPaModel(cleanLayout((viewing.data as { layout?: unknown } | null)?.layout) ?? [])
         : rowDyn && vRows && model.data
           ? buildRowDynModel(model.data, rowDyn, vRows)
@@ -504,6 +512,11 @@ export default function SheetReportPage({
                 <Section title="Cột tự nhập: sửa tiêu đề, thêm cột" hint="Các cột này không có số liệu tự động. Sửa tiêu đề hoặc thêm cột ngay bên cạnh; cột thêm cộng vào tổng như cột gốc." tone="blue" icon={Columns3}>
                   <SheetColumnsPanel model={base} anchors={flex} groups={groupsFor(sources)} onChange={changeColumns} />
                 </Section>
+              )}
+              {excel && (
+                <p className="rounded border border-sky-200 bg-sky-50 p-2 text-xs text-sky-900" data-testid="sheet-excel-month">
+                  Tháng này hiện đúng bảng và số của file Excel: mọi số là ô nhập, sửa hoặc dán (Ctrl+V, hoặc chuột phải → Dán) được cả khối; ô tổng tự tính lại. Không lấy số tự động.
+                </p>
               )}
               <Section title={`${autoNo}. Số liệu tự động`} hint="Cột nào của bảng lấy chỉ tiêu nào từ kết quả tính sản lượng." tone="blue" icon={Database}>
                 {isPa && (
