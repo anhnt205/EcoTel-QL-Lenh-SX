@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toLines } from "../src/modules/report/stat/crossForm";
 import { KT_SPECS } from "../src/modules/report/stat/ktForms";
-import { buildPxvt04, pxvt04Layout } from "../src/modules/report/stat/pxvt04";
+import { buildPxvt04, pxvt04Layout, shiftCounts } from "../src/modules/report/stat/pxvt04";
 
 const raw = (keys: string[], values: number[]) => ({ keys, values });
 
@@ -34,7 +34,7 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
         raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "dat hsb"], [10, 26, 100]),
         raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "PCMB"], [5, 13, 50]),
         raw(["CAT777E_C", "CAT-120", "Than", "Than_SX", "ThanSX"], [0, 70, 300]),
-        raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "Dat.dbtb"], [999, 999, 999]), // 4a ngoài mẫu: như Excel, không vào cột / tổng
+        raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "D.la"], [999, 999, 999]), // 4a ngoài mẫu: như Excel, không vào cột / tổng
       ]);
       const { layout, rows } = buildPxvt04(lines, m as unknown as [string, string, string]);
       expect(rows.map((r) => [r.kind, r.no, r.label, r.type])).toEqual([
@@ -50,6 +50,38 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
       expect(tot[idx("caxe")]).toBeNull();
       expect(rows[3].cells).toEqual(rows[4].cells);
     }
+  });
+
+  it("đá bunke và đất đổ bồi trộn bùn: m3, tấn vào Đất công nghệ; Tkm vào Đất HSB (công thức Excel)", () => {
+    const s = KT_SPECS["KT-04A"];
+    const { lines } = toLines(s, [
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "Dat HSB"], [100, 260, 1000]),
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "Dat.CN"], [50, 130, 400]),
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "DaBunKe"], [10, 25, 70]),
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "Dat.dbtb"], [5, 12, 30]),
+    ]);
+    const { layout, rows } = buildPxvt04(lines, ["totalM3", "totalTon", "totalTkm"]);
+    const idx = (key: string, measure: string) => layout.cols.findIndex((c) => c.key === key && c.measure === measure);
+    const v = rows[0].cells;
+    expect((["m3", "ton", "tkm"] as const).map((m) => v[idx("Dat HSB", m)])).toEqual([100, 260, 1100]);
+    expect((["m3", "ton", "tkm"] as const).map((m) => v[idx("Dat.CN", m)])).toEqual([65, 167, 400]);
+    expect((["m3", "ton", "tkm"] as const).map((m) => v[idx("tongdat", m)])).toEqual([165, 427, 1500]);
+  });
+
+  it("Ca xe theo Báo cáo Ca xe: mỗi (ngày, ca) có chuyến là 1 ca; dòng Cộng và chủng loại cộng theo xe", () => {
+    const line = (vehicle: string, day: string, shift: string) => ({ keys: [vehicle, day, shift] });
+    const shifts = shiftCounts([line("CAT-106", "01", "1"), line("CAT-106", "01", "2"), line("CAT-106", "02", "1"), line("CAT-120", "01", "1"), line("CAT-999", "01", "1")]);
+    expect(shifts!.get("CAT-106")).toBe(3);
+    const s = KT_SPECS["KT-04A"];
+    const { lines } = toLines(s, [
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "Dat HSB"], [100, 260, 1000]),
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "PCMB"], [5, 13, 50]),
+      raw(["CAT777E_C", "CAT-120", "Than", "Than_SX", "ThanSX"], [0, 70, 300]),
+    ]);
+    const { layout, rows } = buildPxvt04(lines, ["totalM3", "totalTon", "totalTkm"], shifts);
+    const ca = layout.cols.findIndex((c) => c.key === "caxe");
+    expect(rows.map((r) => r.cells[ca])).toEqual([3, 1, 4, 4, 3, 1]);
+    expect(shiftCounts([{ keys: ["__TRUNCATED__"] }])).toBeNull();
   });
 
   it("không có chuyến nào thì không có dòng", () => {

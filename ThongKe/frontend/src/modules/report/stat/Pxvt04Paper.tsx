@@ -6,7 +6,7 @@ import { PrintButton } from "@/components/PrintButton";
 import { conveyorService } from "../conveyor/conveyorService";
 import { crossDims, fmtCross, toLines } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
-import { buildPxvt04, type Pxvt04Layout, type Pxvt04Row } from "./pxvt04";
+import { buildPxvt04, shiftCounts, type Pxvt04Layout, type Pxvt04Row } from "./pxvt04";
 
 const TD = "border border-black px-1.5 py-0.5";
 const now = new Date();
@@ -89,10 +89,17 @@ export default function Pxvt04Paper({ specId, defaultUnit = "" }: { specId: stri
     queryFn: () => conveyorService.dynamicRows(year, month, { rows: crossDims(spec), filters, measures: spec.measures }),
     staleTime: 30_000,
   });
+  // cột Ca xe lấy theo Báo cáo Ca xe sản xuất (xe × ngày × ca, cùng bộ lọc PXVT)
+  const shifts = useQuery({
+    queryKey: ["stat-form-shifts", year, month, filters],
+    queryFn: () => conveyorService.dynamicRows(year, month, { rows: ["vehicle", "day", "shift"], filters, measures: ["tripCount"] }),
+    staleTime: 30_000,
+  });
+  const loading = rows.isLoading || shifts.isLoading;
   const built = useMemo(() => {
     const { lines } = toLines(spec, rows.data ?? []);
-    return buildPxvt04(lines, spec.measures as [string, string, string]);
-  }, [spec, rows.data]);
+    return buildPxvt04(lines, spec.measures as [string, string, string], shifts.data ? shiftCounts(shifts.data) : null);
+  }, [spec, rows.data, shifts.data]);
   const { layout, rows: body } = built;
   const period = `THÁNG ${pad(month)} NĂM ${year}`;
   const unitText = unit || "Tất cả";
@@ -122,12 +129,12 @@ export default function Pxvt04Paper({ specId, defaultUnit = "" }: { specId: stri
           size="sm"
           variant="outline"
           className="ml-auto"
-          disabled={!body.length}
+          disabled={loading || !body.length}
           onClick={() => void exportPxvt04(layout, body, specId, unitText, period, `${FORM_CODE[specId].replace(" ", "")}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`)}
         >
           <Download className="h-4 w-4" /> Tải xuống (Excel)
         </Button>
-        <PrintButton target={paperRef} title={`${TITLE[specId]} ${period}`} disabled={rows.isLoading} />
+        <PrintButton target={paperRef} title={`${TITLE[specId]} ${period}`} disabled={loading} />
       </div>
       <div className="overflow-x-auto bg-slate-100 p-4">
         <div ref={paperRef} className="mx-auto border bg-white px-6 py-6 text-[11pt] text-black shadow-md" style={{ width: Math.max(900, 330 + layout.cols.length * 74), fontFamily: "'Times New Roman', serif" }}>
@@ -137,9 +144,9 @@ export default function Pxvt04Paper({ specId, defaultUnit = "" }: { specId: stri
             <span>{unitText}</span>
             <span>{FORM_CODE[specId]}</span>
           </div>
-          {rows.isLoading ? (
+          {loading ? (
             <div className="py-10 text-center text-slate-500">Đang tải…</div>
-          ) : rows.isError ? (
+          ) : rows.isError || shifts.isError ? (
             <div className="py-10 text-center text-red-600">Không tải được số liệu (có thể tài khoản chưa có quyền xem Báo cáo).</div>
           ) : (
             <table className="w-full border-collapse">

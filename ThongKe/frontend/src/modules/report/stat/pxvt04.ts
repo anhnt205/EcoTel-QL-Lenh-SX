@@ -116,6 +116,23 @@ export interface Pxvt04Row {
   cells: (number | null)[];
 }
 
+/** 4a không có cột riêng nhưng Excel cộng vào cột khác (so khớp sau foldVi). */
+const MOVED_4A = ["DaBunKe", "Dat.dbtb"].map((c) => foldVi(c).trim());
+
+/**
+ * Số ca của từng xe theo Báo cáo Ca xe sản xuất: mỗi (ngày, ca) xe có dòng chuyến = 1 ca.
+ * raw: dòng máy chủ gom theo [xe, ngày, ca]. Bảng bị cắt bớt (__TRUNCATED__) → null, không hiện số ca thiếu.
+ */
+export function shiftCounts(raw: { keys: string[] }[]): Map<string, number> | null {
+  if (raw.some((l) => l.keys[0] === "__TRUNCATED__")) return null;
+  const by = new Map<string, Set<string>>();
+  for (const l of raw) {
+    const vehicle = l.keys[0] ?? "";
+    (by.get(vehicle) ?? by.set(vehicle, new Set()).get(vehicle)!).add(`${l.keys[1] ?? ""}|${l.keys[2] ?? ""}`);
+  }
+  return new Map([...by].map(([v, s]) => [v, s.size]));
+}
+
 type Acc = Map<string, number>; // "<nhóm>|<m3|ton|tkm>" → tổng
 
 const addTo = (acc: Acc, k: string, v: number | null | undefined) => {
@@ -127,14 +144,17 @@ function accumulate(lines: CrossLine[], measures: [string, string, string]): Acc
   const acc: Acc = new Map();
   const byCode = new Map(PXVT04_GROUPS.map((g) => [foldVi(g.code).trim(), g.code]));
   for (const l of lines) {
-    const code = byCode.get(foldVi(l.x?.clh4a).trim());
-    if (!code) continue; // 4a ngoài các cột của mẫu: như Excel, không vào cột nào / không vào tổng
-    (["m3", "ton", "tkm"] as const).forEach((m, i) => addTo(acc, `${code}|${m}`, l.v[measures[i]]));
+    const raw = foldVi(l.x?.clh4a).trim();
+    // công thức Excel: đá bunke và đất đổ bồi trộn bùn — m3, tấn vào cột Đất công nghệ; Tkm vào cột Đất HSB
+    const moved = MOVED_4A.includes(raw);
+    const code = byCode.get(raw);
+    if (!moved && !code) continue; // 4a ngoài các cột của mẫu: như Excel, không vào cột nào / không vào tổng
+    (["m3", "ton", "tkm"] as const).forEach((m, i) => addTo(acc, `${moved ? (m === "tkm" ? "Dat HSB" : "Dat.CN") : code}|${m}`, l.v[measures[i]]));
   }
   return acc;
 }
 
-function cellsOf(acc: Acc, layout: Pxvt04Layout): (number | null)[] {
+function cellsOf(acc: Acc, layout: Pxvt04Layout, ca: number | null): (number | null)[] {
   const g = (code: string, m: Pxvt04Measure) => acc.get(`${code}|${m}`) ?? 0;
   const earth = PXVT04_GROUPS.filter((x) => !x.coal);
   const sumEarth = (m: Pxvt04Measure) => earth.reduce((s, x) => s + g(x.code, m), 0);
@@ -146,7 +166,7 @@ function cellsOf(acc: Acc, layout: Pxvt04Layout): (number | null)[] {
     else if (c.key === "tongtan") v = tongTan;
     else if (c.key === "tongtkm") v = tongTkm;
     else if (c.key === "cungdo") v = tongTan ? tongTkm / tongTan : null;
-    else if (c.key === "caxe") v = null; // Thống kê chưa có số ca xe theo xe
+    else if (c.key === "caxe") v = ca;
     else v = g(c.key, c.measure!);
     return v === 0 ? null : v;
   });
@@ -154,9 +174,13 @@ function cellsOf(acc: Acc, layout: Pxvt04Layout): (number | null)[] {
 
 /**
  * Dựng các dòng: mỗi số xe một dòng (TT, số xe, chủng loại xe); "Cộng:"; "Tổng"; rồi từng chủng loại xe.
- * lines: dòng đã gom theo [chủng loại xe → group, số xe → row, Đất/Than, sản phẩm, clh4a].
+ * lines: dòng đã gom theo [chủng loại xe → group, số xe → row, Đất/Than, sản phẩm, clh4a]; shifts: số ca theo xe (shiftCounts).
  */
-export function buildPxvt04(lines: CrossLine[], measures: [string, string, string]): { layout: Pxvt04Layout; rows: Pxvt04Row[] } {
+export function buildPxvt04(
+  lines: CrossLine[],
+  measures: [string, string, string],
+  shifts: Map<string, number> | null = null,
+): { layout: Pxvt04Layout; rows: Pxvt04Row[] } {
   const layout = pxvt04Layout();
   const byVehicle = new Map<string, { type: string; lines: CrossLine[] }>();
   for (const l of lines) {
@@ -165,14 +189,15 @@ export function buildPxvt04(lines: CrossLine[], measures: [string, string, strin
     e.lines.push(l);
   }
   const vehicles = [...byVehicle.entries()].sort((a, b) => natural(a[0], b[0]));
-  const rows: Pxvt04Row[] = vehicles.map(([v, e], i) => ({ kind: "vehicle", no: String(i + 1), label: v, type: e.type, cells: cellsOf(accumulate(e.lines, measures), layout) }));
+  const caOf = (names: string[]) => (shifts ? names.reduce((s, v) => s + (shifts.get(v) ?? 0), 0) : null);
+  const rows: Pxvt04Row[] = vehicles.map(([v, e], i) => ({ kind: "vehicle", no: String(i + 1), label: v, type: e.type, cells: cellsOf(accumulate(e.lines, measures), layout, caOf([v])) }));
   if (!rows.length) return { layout, rows };
-  const all = cellsOf(accumulate(lines, measures), layout);
+  const all = cellsOf(accumulate(lines, measures), layout, caOf(vehicles.map(([v]) => v)));
   rows.push({ kind: "sum", no: "", label: "Cộng:", type: "", cells: all });
   rows.push({ kind: "total", no: "", label: "", type: "Tổng", cells: all });
   const byType = new Map<string, CrossLine[]>();
   for (const l of lines) (byType.get(l.group) ?? byType.set(l.group, []).get(l.group)!).push(l);
   for (const [t, ls] of [...byType.entries()].sort((a, b) => natural(a[0], b[0])))
-    rows.push({ kind: "type", no: "", label: "", type: t, cells: cellsOf(accumulate(ls, measures), layout) });
+    rows.push({ kind: "type", no: "", label: "", type: t, cells: cellsOf(accumulate(ls, measures), layout, caOf([...new Set(ls.map((l) => l.row))])) });
   return { layout, rows };
 }
