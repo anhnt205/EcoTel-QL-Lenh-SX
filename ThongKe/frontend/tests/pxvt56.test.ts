@@ -56,7 +56,7 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
     expect([...new Set(one.columns.map((c) => c.h1))]).toEqual(["CAT777E_C", "CAT777E_C_Roda", "TỔNG VT1"]);
   });
 
-  it("dòng cố định theo mẫu; bùn trộn không cộng lặp; số chưa gán 5a không mất", () => {
+  it("dòng cố định theo mẫu; bùn trộn không đếm lặp chuyến nhưng m3 cộng đủ; số chưa gán 5a không mất", () => {
     expect(shape(t.rows.filter((r) => r.kind === "total" || r.kind === "section" || r.kind === "group"))).toEqual([
       "total||Tổng Cộng",
       "section|A|Vận chuyển đất",
@@ -67,7 +67,9 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
     ]);
     // 10 + 20 (đất trộn) + 3 + 4 + 5 + 1 = 43; 2 chuyến dòng bùn trộn không cộng
     expect(t.rows[0].cells[at("TỔNG CỘNG CTY", "Chuyến")]).toBe(43);
-    expect(row("Đất CBSX").cells[at("TỔNG VT1", "m3")]).toBe(600);
+    expect(row("Đất CBSX").cells[at("TỔNG VT1", "m3")]).toBe(640);
+    expect(row("Đất CBSX").cells[at("TỔNG VT1", "Chuyến")]).toBe(20);
+    expect(t.rows[0].cells[at("TỔNG CỘNG CTY", "m3")]).toBe(1305);
     const note = row("Trong đó: Bùn trộn");
     expect([note.no, note.before, note.after, note.cells[at("CAT777E_C_Roda", "m3")]]).toEqual(["*", "P9.", "B.TRON", 40]);
     expect(row("Kiểm tra tổng Bùn trộn").cells[at("TỔNG VT1", "Chuyến")]).toBe(2);

@@ -3,8 +3,8 @@
  * roda - tách dabunke", sheet 5A(STK) / 6A(STK); bản số trắc địa cùng bố cục). Cột đầu dòng: TT | QLTB | Máy xúc | Mã hàng; cột số theo
  * TỪNG PXVT: các chủng loại xe (khoá vehicleTypeRankGroupRodaKey, vd CAT777E_C_Roda) rồi "TỔNG VTx", nhiều PXVT thì thêm "TỔNG CỘNG CTY".
  * Dòng cố định theo mẫu (mục, nhóm mã 5a, dòng a, b, c… theo đơn vị xúc, dòng "Trong đó", dòng kiểm tra tổng); máy xúc chỉ hiện khi có số.
- * Công thức Excel: chuyến bùn trộn / bùn chặn được ghi 2 dòng (B.TRON + DBTron) nên dòng máy của Đất CBSX và Đất CN TRỪ dòng bùn —
- * các tổng cộng từ dòng máy, mỗi chuyến chỉ tính một lần. Hàm thuần — có test (tests/pxvt56.test.ts).
+ * Công thức Excel: chuyến bùn trộn / bùn chặn được ghi 2 dòng (B.TRON + DBTron, mỗi dòng một phần khối lượng) nên CỘT CHUYẾN của dòng máy
+ * Đất CBSX, Đất CN trừ dòng bùn (mỗi chuyến đếm một lần); cột m3 và Tkm không trừ. Hàm thuần — có test (tests/pxvt56.test.ts).
  */
 import { blankLabel, foldVi, natural, type CrossColumn, type CrossLine, type CrossRow, type CrossSpec } from "./crossForm";
 
@@ -20,7 +20,7 @@ const cargo = (l: CrossLine) => codeNorm(l.x?.cargoTypeCode);
 const UNITS_SPNT = ["CTKT1", "CTKT2", "CTKT3"];
 const UNITS_DAT = ["CTKT1", "CTKT2", "CTKT3", "CKCĐ"];
 const UNITS_XIT = ["CTKT1", "CTKT3", "STTT", "CKCĐ"];
-/** Chuyến bùn trộn / bùn chặn ghi thêm dòng riêng — không cộng vào dòng máy của Đất CBSX, Đất CN. */
+/** Chuyến bùn trộn / bùn chặn ghi thêm một dòng riêng: dòng máy của Đất CBSX, Đất CN không đếm lại CHUYẾN (m3, Tkm vẫn cộng — đúng công thức Excel). */
 const MUD = ["btron", "bchan", "btroncn", "bchancn"];
 
 /** Dòng "Trong đó" / kiểm tra tổng: [nhãn, mã hàng, chọn dòng]. */
@@ -101,7 +101,8 @@ const BLOCKS6: Block[] = [
 
 type Cells = (sub: CrossLine[]) => (number | null)[];
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
-const counted = (b: Block, lines: CrossLine[]) => (b.excludeMud ? lines.filter((l) => !MUD.includes(cargo(l))) : lines);
+const counted = (b: Block, lines: CrossLine[]) =>
+  b.excludeMud ? lines.map((l) => (MUD.includes(cargo(l)) ? { ...l, v: { ...l.v, tripCount: null } } : l)) : lines;
 
 /** Dòng a, b, c… theo đơn vị xúc: đơn vị cố định của mẫu rồi đơn vị khác có số. */
 function unitRows(units: string[], lines: CrossLine[], cells: Cells): CrossRow[] {
@@ -238,7 +239,7 @@ export function pxvt56Spec(coal: boolean, survey: boolean): CrossSpec {
     columns: vehicleColumns(coal ? "Tấn" : "m3", vol, tkm),
     footnote: coal
       ? "Dòng theo cột 5a của chuyến (CLH mẫu 5a của chủng loại hàng); các dòng a, b, c… cộng theo đơn vị xúc của máy. Cột theo từng PXVT: chủng loại xe + nhóm hạng (chở Roda tách cột _Roda). Máy xúc không có số không liệt kê."
-      : "Dòng theo cột 5a của chuyến (CLH mẫu 5a của chủng loại hàng); các dòng a, b, c… cộng theo đơn vị xúc của máy. Chuyến bùn trộn / bùn chặn ghi thêm dòng \"Trong đó\", không cộng lặp vào Đất CBSX, Đất CN. Cột theo từng PXVT: chủng loại xe + nhóm hạng (chở Roda tách cột _Roda). Máy xúc không có số không liệt kê.",
+      : "Dòng theo cột 5a của chuyến (CLH mẫu 5a của chủng loại hàng); các dòng a, b, c… cộng theo đơn vị xúc của máy. Chuyến bùn trộn / bùn chặn chỉ đếm một lần ở Đất CBSX, Đất CN (m3, Tkm cộng đủ cả phần bùn). Cột theo từng PXVT: chủng loại xe + nhóm hạng (chở Roda tách cột _Roda). Máy xúc không có số không liệt kê.",
     signers: coal ? ["Lập Biểu", "Quản Đốc"] : ["Người lập biểu", "Phòng KTVT"],
   };
 }
