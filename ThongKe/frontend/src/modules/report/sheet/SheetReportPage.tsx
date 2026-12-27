@@ -26,6 +26,7 @@ import { exportSheet } from "./sheetExcel";
 import { colLetter, type Overrides, type SheetModel } from "./sheetModel";
 import { loadSheetModel } from "./sheetModels";
 import { excelModel, excelMonth } from "./excelMonth";
+import { vtExcelCells } from "./excelVt";
 import { buildRowDynModel, cleanRowLayout, ROW_DYN_SPECS, rowDynLayout, rowDynRequest, rowDynSources, type RowGroup } from "./rowDynamic";
 import { buildTongHopModel, cleanThLayout, loadTongHop, TONG_HOP_CODE, tongHopBound, UNIT_SPECS, type ThSection } from "./tongHop";
 
@@ -189,7 +190,12 @@ export default function SheetReportPage({
   const [signDrafts, setSignDrafts] = useState<Record<string, SheetSign>>({});
   /** ô của một bản lưu với cấu hình cột khác → toạ độ của cấu hình đang dùng */
   const toCurrent = (c: Overrides, cfg: SourcesConfig): Overrides => (base && flex ? remapOverrides(c, (col) => remapCol(base, flex, groupsFor(cfg), groupsFor(sources), col)) : c);
-  const seeded: Overrides = excel?.cells ?? NO_CELLS;
+  // biên bản từng xe PXVT: số gõ tay của file Excel nạp theo tên xe (excelVt)
+  const vtSeed = useMemo(
+    () => (rowDyn?.vt ? vtExcelCells(code, period, rowGroups.flatMap((g) => g.machines), rowDyn.vt.bodyFrom) : null),
+    [code, period, rowDyn, rowJson], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const seeded: Overrides = excel?.cells ?? vtSeed ?? NO_CELLS;
   const savedCells = saved.data?.savedPeriod === period && (!excel || doc?.excel) ? toCurrent(cellsOf(saved.data.data), sourcesOf(saved.data.data)) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
   const cells = drafts[period] ?? savedCells;
   const head = headDrafts[period] ?? (saved.data?.savedPeriod === period ? headOf(saved.data.data, year, month) : defaultHeadTexts(code, year, month));
@@ -553,6 +559,7 @@ export default function SheetReportPage({
                 {rowDyn && (
                   <div className="rounded border border-slate-200 bg-white p-2 text-xs text-slate-600" data-testid="row-dyn-note">
                     {rowDyn.note} {rowDyn.vt ? "Xe có thêm / bớt chuyến thì bảng tự thêm / bớt dòng." : "Danh mục có thêm / bớt máy thì bảng tự thêm / bớt dòng."}
+                    {vtSeed && <div className="text-sky-800" data-testid="vt-excel-note">Tháng này cột Nhiên liệu sử dụng (AH) và dầu giải trình (AE) nạp sẵn theo file Excel, sửa / dán được.</div>}
                     {sheetData.isSuccess && live && rowGroups.length === 0 && <div className="text-amber-700">{rowDyn.vt ? "Tháng này đơn vị chưa có xe nào có chuyến." : "Chưa có máy nào trong danh mục của đơn vị."}</div>}
                   </div>
                 )}

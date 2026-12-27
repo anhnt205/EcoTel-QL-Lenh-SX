@@ -35,7 +35,7 @@ describe("biên bản nghiệm thu nhiên liệu từng xe QTNL-VTn (dựng theo
     const req = rowDynRequest(spec) as { id: string; measure: string; filters: { units: string[]; classes: string[] }; splitBy?: string }[];
     expect(req.every((r) => r.splitBy === "vehicle" && r.filters.units[0] === "PXVT1")).toBe(true);
     const by = (id: string) => req.find((r) => r.id === id)!;
-    expect(by(VT_LIST_ID).measure).toBe("trips");
+    expect(by(VT_LIST_ID).measure).toBe("reports");
     expect(by("dat-m3")).toMatchObject({ measure: "surveyM3", filters: { classes: ["Đất"] } });
     expect(by("than-tkm")).toMatchObject({ measure: "surveyTkm", filters: { classes: ["Than"] } });
     expect(by("eb").measure).toBe("fuelQdSurvey");

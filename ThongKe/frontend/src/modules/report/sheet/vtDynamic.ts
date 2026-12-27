@@ -1,6 +1,6 @@
 /**
  * Biên bản nghiệm thu nhiên liệu TỪNG XE của các PXVT (QTNL-VT1/4/5/6/9) — dựng lại 2026-12-27 theo file QTNL.xlsx chủ dự án gửi:
- *  - HÀNG tự sinh theo xe có chuyến trong tháng của đơn vị (file Excel: SORT(UNIQUE(FILTER(xe, PXVT = "VT1"))) — xếp theo chữ, CAT-94 đứng sau CAT-931);
+ *  - HÀNG tự sinh theo xe có phiếu vận tải trong tháng của đơn vị (file Excel: SORT(UNIQUE(FILTER(xe, PXVT = "VT1"))) — xếp theo chữ, CAT-94 đứng sau CAT-931);
  *    xe thêm / bớt thì bảng tự thêm / bớt dòng, Cộng + khối ký dời xuống;
  *  - Số nghiệm thu (E–K) = số trắc địa; số thống kê (L–R, cột ẩn); Ca xe = số phiếu vận tải;
  *  - Nhiên liệu theo ĐÚNG cột của bảng "tinh toan": AA = ĐMNL xe (QĐ 1828, số thống kê, BP), AB = BP × TĐ.Tkm ÷ Tkm thống kê (EB), AD = NLĐM hiện hành × cùng tỉ lệ (EG),
@@ -22,7 +22,7 @@ export interface VtSpec {
   totalRow: number;
 }
 
-/** nguồn dùng để biết xe nào có chuyến trong tháng */
+/** nguồn dùng để biết xe nào có phiếu vận tải trong tháng (xe có ca nhưng chưa có chuyến vẫn lên bảng, như file Excel) */
 export const VT_LIST_ID = "vt-trips";
 
 const COL = { stt: 1, name: 2, cls: 3, cdDat: 5, m3: 6, tkm: 7, tan: 9, tkmThan: 10, sM3: 13, sTkm: 14, sTan: 16, sTkmThan: 17, ca: 26, qd: 27, eb: 28, ac: 29, eg: 30, ae: 31, af: 32, nlsd: 34, ei: 40, hTanDat: 44, hTanDatTk: 45, sCdDat: 12 };
@@ -55,7 +55,7 @@ const filtersOf = (spec: VtSpec, classes?: string[]): SourceFilters => ({ ...NO_
 /** Yêu cầu gửi máy chủ: mỗi chỉ tiêu một nguồn tách theo xe của đơn vị (+ nguồn danh sách xe có chuyến). */
 export function vtRequest(spec: VtSpec) {
   return [
-    { id: VT_LIST_ID, measure: "trips", filters: filtersOf(spec), splitBy: "vehicle" as const },
+    { id: VT_LIST_ID, measure: "reports", filters: filtersOf(spec), splitBy: "vehicle" as const },
     ...BINDS.map((b) => ({ id: b.id, measure: b.measure, filters: filtersOf(spec, b.classes), splitBy: "vehicle" as const })),
   ];
 }
@@ -63,7 +63,7 @@ export function vtRequest(spec: VtSpec) {
 /** Xếp theo chữ như hàm SORT của Excel (so từng ký tự: "CAT-94" đứng sau "CAT-931", trước "CAT-945"). */
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Xe có chuyến trong tháng của đơn vị (+ "Phân loại xe" của từng xe) — một khối "Xe". */
+/** Xe có phiếu trong tháng của đơn vị (+ "Phân loại xe" của từng xe) — một khối "Xe". */
 export function vtLayout(spec: VtSpec, data?: Pick<SheetDataResult, "values" | "vehicleClasses"> | null): RowGroup[] {
   const prefix = `${VT_LIST_ID}|${spec.unit}|`;
   const names = Object.keys(data?.values ?? {})
@@ -171,7 +171,7 @@ export function vtSources(spec: VtSpec, groups: RowGroup[]): SourcesConfig {
 }
 
 const NOTE =
-  "Xe theo số có chuyến trong tháng của đơn vị, xếp theo tên xe. Số nghiệm thu (E–K) = số trắc địa; TỔNG NLĐM = ĐMNL × (TĐ.Tkm ÷ Tkm thống kê) từng chuyến; NLĐM hiện hành = NLĐM nghiệm thu + dầu giải trình (AE, gõ tay); Nhiên liệu sử dụng = số lít trên phiếu vận tải.";
+  "Xe theo số có phiếu vận tải trong tháng của đơn vị, xếp theo tên xe. Số nghiệm thu (E–K) = số trắc địa; TỔNG NLĐM = ĐMNL × (TĐ.Tkm ÷ Tkm thống kê) từng chuyến; NLĐM hiện hành = NLĐM nghiệm thu + dầu giải trình (AE, gõ tay); Nhiên liệu sử dụng = số lít trên phiếu vận tải (tháng có file Excel: nạp theo file).";
 
 const specFor = (unit: string, totalRow: number): RowDynSpec => ({
   unit,
