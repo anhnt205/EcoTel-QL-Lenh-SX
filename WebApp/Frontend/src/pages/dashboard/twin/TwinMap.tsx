@@ -19,6 +19,7 @@ import { cyclePath, cycleTruckAt, Phase, Placed, runTruckAt, simTime } from './t
 import { ART_BOTTOM, ART_TOP, ARM_REST, DozerArt, DrillArt, ExcavatorArt, heapTransform, TruckArt, TwinDefs } from './twinArt';
 import { deviceOutputShort, deviceTitle, TwinDevice, workLines } from './twinTypes';
 import { useSimSnapshot, type TwinState } from './useTwin';
+import { setScene, useScene } from './demo/sceneStore';
 
 /** Màu theo trạng thái thiết bị (danh sách, vạch trạng thái của thiết bị ở kho). */
 export const TWIN_STATUS_COLOR: Record<string, string> = {
@@ -240,6 +241,7 @@ const facesLeft = (at: { x: number; y: number }) => {
 // Bản đồ 3D cần WebGL: trình duyệt không có thì ẩn nút 3D
 const NO_3D = typeof document !== 'undefined' && (() => { try { const c = document.createElement('canvas'); return !(c.getContext('webgl2') || c.getContext('webgl')); } catch { return true; } })();
 const TwinMap3D = lazy(() => import('./TwinMap3D'));
+const TwinDemo3D = lazy(() => import('./demo/TwinDemo3D')); // cảnh Cao Sơn Digital Twin v2 (dữ liệu demo), tải khi dùng
 
 const ZOOM_BTN = { width: 28, height: 28, borderRadius: '6px', border: '1px solid rgba(56,189,248,.5)', bgcolor: 'rgba(6,16,28,.82)', color: '#e0f2fe', fontSize: 16, fontWeight: 700, lineHeight: 1, cursor: 'pointer', fontFamily: MONO, '&:hover': { bgcolor: 'rgba(14,165,233,.35)' } } as const;
 
@@ -312,6 +314,8 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
         box.current = n;
         if (n) setBoxEl(n);
     }, []);
+    const scene = useScene(); // 'demo' = Cao Sơn Digital Twin v2 (mô phỏng, mặc định), 'live' = cảnh thiết bị thật cũ
+    const demo = scene === 'demo' && !NO_3D;
     const [mode3d, setMode3d] = useState(!NO_3D); // mặc định vào là bản đồ 3D (chủ dự án 2026-12-26); false: bản đồ phẳng 2D
     const [expanded, setExpanded] = useState(false); // mở rộng toàn màn hình (Fullscreen API; trình duyệt không hỗ trợ thì phủ kín cửa sổ)
     const nativeFs = useRef(false);
@@ -714,8 +718,15 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
                 />
             )}
 
+            {/* Cảnh demo v2 (three.js): phủ kín khung, có điều khiển 2D/3D, bộ lọc, mô phỏng xe riêng */}
+            {demo && (
+                <Suspense fallback={<Typography sx={{ position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 3, fontFamily: MONO, fontSize: 12, color: '#e0f2fe' }}>Đang tải cảnh Digital Twin…</Typography>}>
+                    <TwinDemo3D bottomInset={bottomInset} topInset={0} />
+                </Suspense>
+            )}
+
             {/* Bản đồ 3D (three.js, tải khi bấm nút 3D) phủ lên bản đồ 2D */}
-            {mode3d && (
+            {mode3d && !demo && (
                 <Suspense fallback={<Typography sx={{ position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 2, fontFamily: MONO, fontSize: 12, color: '#e0f2fe' }}>Đang tải bản đồ 3D…</Typography>}>
                     <TwinMap3D twin={twin} rightInset={expanded ? 8 : 215} bottomInset={bottomInset} controlsHost={barMode ? barEl : null} heatUrl={heatUrl} onHover={on3dHover} />
                 </Suspense>
@@ -723,7 +734,7 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
 
             {/* Nút phóng / thu / toàn cảnh */}
             <Box sx={{ position: 'absolute', left: 8, zIndex: 4, display: 'flex', alignItems: 'center', gap: 0.5, ...(barMode ? { bottom: bottomInset + 2 } : { top: 8 }) }}>
-                {(mode3d ? [] : [
+                {(mode3d || demo ? [] : [
                     { t: '+', tip: 'Phóng to', f: () => zoomBy(1.5) },
                     { t: '−', tip: 'Thu nhỏ', f: () => zoomBy(1 / 1.5) },
                 ]).map((b) => (
@@ -735,6 +746,11 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
                     {expanded ? '✕' : '⛶'}
                 </Box>
                 {!NO_3D && (
+                    <Box component="button" type="button" title={demo ? 'Chuyển sang cảnh thiết bị thật (theo lệnh và vị trí đang mô phỏng)' : 'Chuyển sang cảnh Cao Sơn Digital Twin v2 (dữ liệu demo)'} aria-pressed={demo} onClick={() => setScene(demo ? 'live' : 'demo')} sx={tb({ width: 'auto', px: 1, fontSize: 11, ...(demo ? { bgcolor: barMode ? 'rgba(245,158,11,.35)' : 'rgba(245,158,11,.55)' } : {}) })}>
+                        {demo ? 'Demo v2 ▸ Thiết bị thật' : 'Thiết bị thật ▸ Demo v2'}
+                    </Box>
+                )}
+                {!NO_3D && !demo && (
                     <Box component="button" type="button" title={mode3d ? "Xem bản đồ phẳng 2D" : "Xem bản đồ 3D moong Cao Sơn"} aria-label={mode3d ? "Chuyển sang bản đồ 2D" : "Chuyển sang bản đồ 3D"} aria-pressed={mode3d} onClick={() => setMode3d((v) => !v)} sx={tb({ width: 'auto', px: 1, fontSize: 11, ...(mode3d ? { bgcolor: barMode ? 'rgba(14,165,233,.35)' : 'rgba(14,165,233,.55)' } : {}) })}>
                         {mode3d ? "2D" : "3D"}
                     </Box>
@@ -744,14 +760,14 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
                         Toàn cảnh · {zoom.toFixed(1)}×
                     </Box>
                 )}
-                <Typography sx={{ fontFamily: MONO, fontSize: 10, color: 'rgba(226,232,240,.75)', ml: 0.5, textShadow: '0 1px 2px #000', display: mode3d ? 'none' : { xs: 'none', md: 'block' } }}>
+                <Typography sx={{ fontFamily: MONO, fontSize: 10, color: 'rgba(226,232,240,.75)', ml: 0.5, textShadow: '0 1px 2px #000', display: mode3d || demo ? 'none' : { xs: 'none', md: 'block' } }}>
                     Lăn chuột để phóng/thu · giữ chuột trái kéo để vẽ ô phóng · Shift + kéo để di chuyển
                 </Typography>
                 <Box ref={setBarEl} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }} />
             </Box>
 
 
-            {selId && !mode3d && (
+            {selId && !mode3d && !demo && (
                 <>{createPortal(
                     <svg style={{ position: 'fixed', left: 0, top: 0, width: '100vw', height: '100vh', pointerEvents: 'none', zIndex: 1200 }}>
                         <path ref={leaderPath} fill="none" stroke="#22d3ee" strokeWidth={1.6} strokeDasharray="6 5" strokeLinejoin="round" style={{ display: 'none', filter: 'drop-shadow(0 0 3px rgba(34,211,238,.8))' }}>
@@ -764,17 +780,17 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
                 )}</>
             )}
 
-            <Typography sx={{ position: 'absolute', left: 8, bottom: 4 + bottomInset + (barMode ? 34 : 0), zIndex: 1, display: mode3d ? 'none' : 'block', maxWidth: '42%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
+            <Typography sx={{ position: 'absolute', left: 8, bottom: 4 + bottomInset + (barMode ? 34 : 0), zIndex: 1, display: mode3d || demo ? 'none' : 'block', maxWidth: '42%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
                 {TWIN_ATTRIBUTION}
             </Typography>
             {/* Thẻ thông tin thiết bị: chỉ hiện khi rê chuột (nổi cạnh con trỏ); bấm chọn KHÔNG ghim thẻ nữa (chủ dự án 2026-12-27) */}
-            {card && hoverId && all.find((d) => d.id === hoverId) && (
+            {card && !demo && hoverId && all.find((d) => d.id === hoverId) && (
                 <Box ref={hoverEl} sx={{ position: 'absolute', zIndex: 5, width: 270, pointerEvents: 'none' }}>
                     {card(all.find((d) => d.id === hoverId)!, 'hover')}
                 </Box>
             )}
 
-            <Legend twin={twin} snap={snap} bottom={6 + bottomInset} />
+            {!demo && <Legend twin={twin} snap={snap} bottom={6 + bottomInset} />}
         </Box>
     );
     return overlay ? createPortal(content, document.body) : content;

@@ -1,0 +1,1069 @@
+{
+  "type": "FeatureCollection",
+  "name": "Cao Son synthetic demo – not for navigation",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R01",
+        "from": "yard",
+        "to": "north",
+        "tier_demo": "L0",
+        "length_m_estimated": 390.6,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 25,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L0",
+        "to_tier": "L0",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3131136,
+            21.0477339
+          ],
+          [
+            107.3117611,
+            21.0480157
+          ],
+          [
+            107.310756,
+            21.0478713
+          ],
+          [
+            107.3095093,
+            21.0473615
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R02",
+        "from": "north",
+        "to": "nw",
+        "tier_demo": "L0",
+        "length_m_estimated": 712.6,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 25,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L0",
+        "to_tier": "L0",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3095093,
+            21.0473615
+          ],
+          [
+            107.307504,
+            21.0473887
+          ],
+          [
+            107.3054921,
+            21.0469946
+          ],
+          [
+            107.3042446,
+            21.046432
+          ],
+          [
+            107.3030537,
+            21.0457106
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R03",
+        "from": "nw",
+        "to": "west",
+        "tier_demo": "L0",
+        "length_m_estimated": 540.4,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 25,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L0",
+        "to_tier": "L0",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3030537,
+            21.0457106
+          ],
+          [
+            107.3012754,
+            21.0451552
+          ],
+          [
+            107.2999632,
+            21.0442247
+          ],
+          [
+            107.2992474,
+            21.0437075
+          ],
+          [
+            107.2986503,
+            21.0432415
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R04",
+        "from": "west",
+        "to": "wlower",
+        "tier_demo": "L0-L1",
+        "length_m_estimated": 676.0,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 15,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L0",
+        "to_tier": "L1",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.2986503,
+            21.0432415
+          ],
+          [
+            107.2984588,
+            21.0422958
+          ],
+          [
+            107.2986172,
+            21.0410819
+          ],
+          [
+            107.2988918,
+            21.0397611
+          ],
+          [
+            107.2994049,
+            21.0385952
+          ],
+          [
+            107.3000956,
+            21.0374795
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R06",
+        "from": "south",
+        "to": "east",
+        "tier_demo": "L1",
+        "length_m_estimated": 742.8,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 25,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L1",
+        "to_tier": "L1",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3083512,
+            21.033469
+          ],
+          [
+            107.3101213,
+            21.0334977
+          ],
+          [
+            107.3119585,
+            21.0340522
+          ],
+          [
+            107.3133271,
+            21.0348238
+          ],
+          [
+            107.3148178,
+            21.0358571
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R07",
+        "from": "east",
+        "to": "upper_ramp",
+        "tier_demo": "L1-L0",
+        "length_m_estimated": 630.5,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 15,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L1",
+        "to_tier": "L0",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3148178,
+            21.0358571
+          ],
+          [
+            107.315663,
+            21.03711
+          ],
+          [
+            107.3161576,
+            21.0385784
+          ],
+          [
+            107.3161763,
+            21.0397898
+          ],
+          [
+            107.3159624,
+            21.0412151
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R08",
+        "from": "upper_ramp",
+        "to": "ne",
+        "tier_demo": "L0",
+        "length_m_estimated": 263.9,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 25,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L0",
+        "to_tier": "L0",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3159624,
+            21.0412151
+          ],
+          [
+            107.3166242,
+            21.042049
+          ],
+          [
+            107.3168805,
+            21.0433626
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R09",
+        "from": "ne",
+        "to": "north",
+        "tier_demo": "L0",
+        "length_m_estimated": 914.4,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 25,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L0",
+        "to_tier": "L0",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3168805,
+            21.0433626
+          ],
+          [
+            107.3160727,
+            21.0445326
+          ],
+          [
+            107.314966,
+            21.0454433
+          ],
+          [
+            107.3133259,
+            21.0462032
+          ],
+          [
+            107.3115057,
+            21.0467548
+          ],
+          [
+            107.3095093,
+            21.0473615
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R10",
+        "from": "upper_ramp",
+        "to": "middle",
+        "tier_demo": "L0-L2",
+        "length_m_estimated": 496.9,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 15,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L0",
+        "to_tier": "L2",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3159624,
+            21.0412151
+          ],
+          [
+            107.3149459,
+            21.0403334
+          ],
+          [
+            107.3145758,
+            21.0392848
+          ],
+          [
+            107.3138559,
+            21.0385044
+          ],
+          [
+            107.3129614,
+            21.0378843
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R11",
+        "from": "middle",
+        "to": "inner_south",
+        "tier_demo": "L2",
+        "length_m_estimated": 460.6,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 25,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L2",
+        "to_tier": "L2",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3129614,
+            21.0378843
+          ],
+          [
+            107.3122423,
+            21.0371566
+          ],
+          [
+            107.3111702,
+            21.0364863
+          ],
+          [
+            107.3101619,
+            21.0361312
+          ],
+          [
+            107.3091577,
+            21.0360395
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R12",
+        "from": "inner_south",
+        "to": "inner_west",
+        "tier_demo": "L2",
+        "length_m_estimated": 512.9,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 25,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L2",
+        "to_tier": "L2",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3091577,
+            21.0360395
+          ],
+          [
+            107.3078594,
+            21.0360045
+          ],
+          [
+            107.306688,
+            21.0365472
+          ],
+          [
+            107.3056976,
+            21.0373509
+          ],
+          [
+            107.3049406,
+            21.0379933
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R13",
+        "from": "inner_west",
+        "to": "load",
+        "tier_demo": "L2",
+        "length_m_estimated": 252.3,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L2",
+        "to_tier": "L2",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3049406,
+            21.0379933
+          ],
+          [
+            107.3055958,
+            21.0384059
+          ],
+          [
+            107.3064248,
+            21.0386054
+          ],
+          [
+            107.3071276,
+            21.0382798
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R14",
+        "from": "east",
+        "to": "dump",
+        "tier_demo": "L1",
+        "length_m_estimated": 420.3,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L1",
+        "to_tier": "L1",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3148178,
+            21.0358571
+          ],
+          [
+            107.3161177,
+            21.0359975
+          ],
+          [
+            107.3173553,
+            21.0359279
+          ],
+          [
+            107.3188256,
+            21.0356444
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R15",
+        "from": "middle",
+        "to": "drill",
+        "tier_demo": "L2",
+        "length_m_estimated": 119.5,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L2",
+        "to_tier": "L2",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3129614,
+            21.0378843
+          ],
+          [
+            107.31319,
+            21.0374071
+          ],
+          [
+            107.3133588,
+            21.036878
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R16",
+        "from": "south",
+        "to": "dozer",
+        "tier_demo": "L1",
+        "length_m_estimated": 255.9,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L1",
+        "to_tier": "L1",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3083512,
+            21.033469
+          ],
+          [
+            107.3092448,
+            21.0340364
+          ],
+          [
+            107.3104922,
+            21.0345989
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R05A",
+        "from": "wlower",
+        "to": "mid_west",
+        "tier_demo": "L1",
+        "length_m_estimated": 563.7,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 25,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L1",
+        "to_tier": "L1",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3000956,
+            21.0374795
+          ],
+          [
+            107.301263,
+            21.0366734
+          ],
+          [
+            107.3028998,
+            21.035703
+          ],
+          [
+            107.3046545,
+            21.0347309
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "R05B",
+        "from": "mid_west",
+        "to": "south",
+        "tier_demo": "L1",
+        "length_m_estimated": 409.1,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 25,
+        "elevation_m": null,
+        "verified": false,
+        "kind": "road",
+        "from_tier": "L1",
+        "to_tier": "L1",
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3046545,
+            21.0347309
+          ],
+          [
+            107.3065893,
+            21.0339671
+          ],
+          [
+            107.3083512,
+            21.033469
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-LP-EX-01",
+        "kind": "road",
+        "from": "north",
+        "to": "LP-EX-01",
+        "tier_demo": "L0",
+        "from_tier": "L0",
+        "to_tier": "L0",
+        "length_m_estimated": 70.6,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3095093,
+            21.0473615
+          ],
+          [
+            107.3094406,
+            21.0467302
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-LP-EX-02",
+        "kind": "road",
+        "from": "nw",
+        "to": "LP-EX-02",
+        "tier_demo": "L0",
+        "from_tier": "L0",
+        "to_tier": "L0",
+        "length_m_estimated": 85.7,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3030537,
+            21.0457106
+          ],
+          [
+            107.3035158,
+            21.0450721
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-LP-EX-03",
+        "kind": "road",
+        "from": "ne",
+        "to": "LP-EX-03",
+        "tier_demo": "L0",
+        "from_tier": "L0",
+        "to_tier": "L0",
+        "length_m_estimated": 73.7,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3168805,
+            21.0433626
+          ],
+          [
+            107.3161736,
+            21.0434249
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-LP-EX-04",
+        "kind": "road",
+        "from": "west",
+        "to": "LP-EX-04",
+        "tier_demo": "L0",
+        "from_tier": "L0",
+        "to_tier": "L0",
+        "length_m_estimated": 79.6,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.2986503,
+            21.0432415
+          ],
+          [
+            107.2994171,
+            21.0432311
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-LP-EX-05",
+        "kind": "road",
+        "from": "wlower",
+        "to": "LP-EX-05",
+        "tier_demo": "L1",
+        "from_tier": "L1",
+        "to_tier": "L1",
+        "length_m_estimated": 81.5,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3000956,
+            21.0374795
+          ],
+          [
+            107.3008647,
+            21.0376271
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-LP-EX-06",
+        "kind": "road",
+        "from": "mid_west",
+        "to": "LP-EX-06",
+        "tier_demo": "L1",
+        "from_tier": "L1",
+        "to_tier": "L1",
+        "length_m_estimated": 87.5,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3046545,
+            21.0347309
+          ],
+          [
+            107.3049607,
+            21.0354643
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-LP-EX-07",
+        "kind": "road",
+        "from": "south",
+        "to": "LP-EX-07",
+        "tier_demo": "L1",
+        "from_tier": "L1",
+        "to_tier": "L1",
+        "length_m_estimated": 76.2,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3083512,
+            21.033469
+          ],
+          [
+            107.3083618,
+            21.0341538
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-LP-EX-08",
+        "kind": "road",
+        "from": "east",
+        "to": "LP-EX-08",
+        "tier_demo": "L1",
+        "from_tier": "L1",
+        "to_tier": "L1",
+        "length_m_estimated": 93.2,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3148178,
+            21.0358571
+          ],
+          [
+            107.3142378,
+            21.0364972
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-LP-EX-10",
+        "kind": "road",
+        "from": "inner_west",
+        "to": "LP-EX-10",
+        "tier_demo": "L2",
+        "from_tier": "L2",
+        "to_tier": "L2",
+        "length_m_estimated": 74.4,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3049406,
+            21.0379933
+          ],
+          [
+            107.3051862,
+            21.0386222
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-LP-EX-11",
+        "kind": "road",
+        "from": "inner_south",
+        "to": "LP-EX-11",
+        "tier_demo": "L2",
+        "from_tier": "L2",
+        "to_tier": "L2",
+        "length_m_estimated": 71.4,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3091577,
+            21.0360395
+          ],
+          [
+            107.3092854,
+            21.03667
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-LP-EX-12",
+        "kind": "road",
+        "from": "middle",
+        "to": "LP-EX-12",
+        "tier_demo": "L2",
+        "from_tier": "L2",
+        "to_tier": "L2",
+        "length_m_estimated": 84.8,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3129614,
+            21.0378843
+          ],
+          [
+            107.3124396,
+            21.038471
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "SPUR-dump_west",
+        "kind": "road",
+        "from": "wlower",
+        "to": "dump_west",
+        "tier_demo": "L1",
+        "from_tier": "L1",
+        "to_tier": "L1",
+        "length_m_estimated": 92.3,
+        "bidirectional_demo": true,
+        "speed_kmh_demo": 10,
+        "elevation_m": null,
+        "verified": false,
+        "enabled": true
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            107.3000956,
+            21.0374795
+          ],
+          [
+            107.2993224,
+            21.0370685
+          ]
+        ]
+      }
+    }
+  ]
+}

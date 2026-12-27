@@ -1,0 +1,1962 @@
+{
+  "data_mode": "SIMULATED",
+  "source_date": "2026-10-11",
+  "tiers": [
+    {
+      "id": "L0",
+      "name": "Tầng trên",
+      "elevation_m": null,
+      "visual_offset_m_demo": 0,
+      "color": "#43e2ff"
+    },
+    {
+      "id": "L1",
+      "name": "Tầng giữa",
+      "elevation_m": null,
+      "visual_offset_m_demo": -35,
+      "color": "#8bef79"
+    },
+    {
+      "id": "L2",
+      "name": "Tầng dưới",
+      "elevation_m": null,
+      "visual_offset_m_demo": -70,
+      "color": "#ffbb45"
+    }
+  ],
+  "default_depot_node": "yard",
+  "loading_seconds_demo": 55,
+  "dumping_seconds_demo": 30,
+  "minimum_gap_m_demo": 25,
+  "dump_service_capacity_demo": 1,
+  "cycles": [
+    {
+      "id": "CYCLE-EX-01",
+      "excavator_id": "EX-01",
+      "loading_node_id": "LP-EX-01",
+      "dump_node_id": "dump",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "LP-EX-01",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-01",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "LP-EX-01"
+          ],
+          "travel_seconds_demo": 81.7
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "LP-EX-01",
+          "to_node": "dump",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-01",
+              "reverse": true
+            },
+            {
+              "edge_id": "R09",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": true
+            },
+            {
+              "edge_id": "R14",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "LP-EX-01",
+            "north",
+            "ne",
+            "upper_ramp",
+            "east",
+            "dump"
+          ],
+          "travel_seconds_demo": 497.7
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump",
+          "to_node": "LP-EX-01",
+          "edge_traversals": [
+            {
+              "edge_id": "R14",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": false
+            },
+            {
+              "edge_id": "R08",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-01",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump",
+            "east",
+            "upper_ramp",
+            "ne",
+            "north",
+            "LP-EX-01"
+          ],
+          "travel_seconds_demo": 497.7
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "LP-EX-01",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-01",
+              "reverse": true
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "LP-EX-01",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 81.7
+        }
+      ]
+    },
+    {
+      "id": "CYCLE-EX-02",
+      "excavator_id": "EX-02",
+      "loading_node_id": "LP-EX-02",
+      "dump_node_id": "dump",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "LP-EX-02",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "R02",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-02",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "nw",
+            "LP-EX-02"
+          ],
+          "travel_seconds_demo": 189.7
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "LP-EX-02",
+          "to_node": "dump",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-02",
+              "reverse": true
+            },
+            {
+              "edge_id": "R02",
+              "reverse": true
+            },
+            {
+              "edge_id": "R09",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": true
+            },
+            {
+              "edge_id": "R14",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "LP-EX-02",
+            "nw",
+            "north",
+            "ne",
+            "upper_ramp",
+            "east",
+            "dump"
+          ],
+          "travel_seconds_demo": 605.8
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump",
+          "to_node": "LP-EX-02",
+          "edge_traversals": [
+            {
+              "edge_id": "R14",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": false
+            },
+            {
+              "edge_id": "R08",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": false
+            },
+            {
+              "edge_id": "R02",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-02",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump",
+            "east",
+            "upper_ramp",
+            "ne",
+            "north",
+            "nw",
+            "LP-EX-02"
+          ],
+          "travel_seconds_demo": 605.8
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "LP-EX-02",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-02",
+              "reverse": true
+            },
+            {
+              "edge_id": "R02",
+              "reverse": true
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "LP-EX-02",
+            "nw",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 189.7
+        }
+      ]
+    },
+    {
+      "id": "CYCLE-EX-03",
+      "excavator_id": "EX-03",
+      "loading_node_id": "LP-EX-03",
+      "dump_node_id": "dump",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "LP-EX-03",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": true
+            },
+            {
+              "edge_id": "SPUR-LP-EX-03",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "ne",
+            "LP-EX-03"
+          ],
+          "travel_seconds_demo": 214.5
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "LP-EX-03",
+          "to_node": "dump",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-03",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": true
+            },
+            {
+              "edge_id": "R14",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "LP-EX-03",
+            "ne",
+            "upper_ramp",
+            "east",
+            "dump"
+          ],
+          "travel_seconds_demo": 367.2
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump",
+          "to_node": "LP-EX-03",
+          "edge_traversals": [
+            {
+              "edge_id": "R14",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": false
+            },
+            {
+              "edge_id": "R08",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-03",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump",
+            "east",
+            "upper_ramp",
+            "ne",
+            "LP-EX-03"
+          ],
+          "travel_seconds_demo": 367.2
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "LP-EX-03",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-03",
+              "reverse": true
+            },
+            {
+              "edge_id": "R09",
+              "reverse": false
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "LP-EX-03",
+            "ne",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 214.5
+        }
+      ]
+    },
+    {
+      "id": "CYCLE-EX-04",
+      "excavator_id": "EX-04",
+      "loading_node_id": "LP-EX-04",
+      "dump_node_id": "dump_west",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "LP-EX-04",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "R02",
+              "reverse": false
+            },
+            {
+              "edge_id": "R03",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-04",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "nw",
+            "west",
+            "LP-EX-04"
+          ],
+          "travel_seconds_demo": 265.3
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "LP-EX-04",
+          "to_node": "dump_west",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-04",
+              "reverse": true
+            },
+            {
+              "edge_id": "R04",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-dump_west",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "LP-EX-04",
+            "west",
+            "wlower",
+            "dump_west"
+          ],
+          "travel_seconds_demo": 224.1
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump_west",
+          "to_node": "LP-EX-04",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-dump_west",
+              "reverse": true
+            },
+            {
+              "edge_id": "R04",
+              "reverse": true
+            },
+            {
+              "edge_id": "SPUR-LP-EX-04",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump_west",
+            "wlower",
+            "west",
+            "LP-EX-04"
+          ],
+          "travel_seconds_demo": 224.1
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "LP-EX-04",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-04",
+              "reverse": true
+            },
+            {
+              "edge_id": "R03",
+              "reverse": true
+            },
+            {
+              "edge_id": "R02",
+              "reverse": true
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "LP-EX-04",
+            "west",
+            "nw",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 265.3
+        }
+      ]
+    },
+    {
+      "id": "CYCLE-EX-05",
+      "excavator_id": "EX-05",
+      "loading_node_id": "LP-EX-05",
+      "dump_node_id": "dump_west",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "LP-EX-05",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "R02",
+              "reverse": false
+            },
+            {
+              "edge_id": "R03",
+              "reverse": false
+            },
+            {
+              "edge_id": "R04",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-05",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "nw",
+            "west",
+            "wlower",
+            "LP-EX-05"
+          ],
+          "travel_seconds_demo": 428.3
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "LP-EX-05",
+          "to_node": "dump_west",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-05",
+              "reverse": true
+            },
+            {
+              "edge_id": "SPUR-dump_west",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "LP-EX-05",
+            "wlower",
+            "dump_west"
+          ],
+          "travel_seconds_demo": 62.6
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump_west",
+          "to_node": "LP-EX-05",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-dump_west",
+              "reverse": true
+            },
+            {
+              "edge_id": "SPUR-LP-EX-05",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump_west",
+            "wlower",
+            "LP-EX-05"
+          ],
+          "travel_seconds_demo": 62.6
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "LP-EX-05",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-05",
+              "reverse": true
+            },
+            {
+              "edge_id": "R04",
+              "reverse": true
+            },
+            {
+              "edge_id": "R03",
+              "reverse": true
+            },
+            {
+              "edge_id": "R02",
+              "reverse": true
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "LP-EX-05",
+            "wlower",
+            "west",
+            "nw",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 428.3
+        }
+      ]
+    },
+    {
+      "id": "CYCLE-EX-06",
+      "excavator_id": "EX-06",
+      "loading_node_id": "LP-EX-06",
+      "dump_node_id": "dump_west",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "LP-EX-06",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "R02",
+              "reverse": false
+            },
+            {
+              "edge_id": "R03",
+              "reverse": false
+            },
+            {
+              "edge_id": "R04",
+              "reverse": false
+            },
+            {
+              "edge_id": "R05A",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-06",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "nw",
+            "west",
+            "wlower",
+            "mid_west",
+            "LP-EX-06"
+          ],
+          "travel_seconds_demo": 511.6
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "LP-EX-06",
+          "to_node": "dump_west",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-06",
+              "reverse": true
+            },
+            {
+              "edge_id": "R05A",
+              "reverse": true
+            },
+            {
+              "edge_id": "SPUR-dump_west",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "LP-EX-06",
+            "mid_west",
+            "wlower",
+            "dump_west"
+          ],
+          "travel_seconds_demo": 145.9
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump_west",
+          "to_node": "LP-EX-06",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-dump_west",
+              "reverse": true
+            },
+            {
+              "edge_id": "R05A",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-06",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump_west",
+            "wlower",
+            "mid_west",
+            "LP-EX-06"
+          ],
+          "travel_seconds_demo": 145.9
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "LP-EX-06",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-06",
+              "reverse": true
+            },
+            {
+              "edge_id": "R05A",
+              "reverse": true
+            },
+            {
+              "edge_id": "R04",
+              "reverse": true
+            },
+            {
+              "edge_id": "R03",
+              "reverse": true
+            },
+            {
+              "edge_id": "R02",
+              "reverse": true
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "LP-EX-06",
+            "mid_west",
+            "wlower",
+            "west",
+            "nw",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 511.6
+        }
+      ]
+    },
+    {
+      "id": "CYCLE-EX-07",
+      "excavator_id": "EX-07",
+      "loading_node_id": "LP-EX-07",
+      "dump_node_id": "dump",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "LP-EX-07",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": true
+            },
+            {
+              "edge_id": "R06",
+              "reverse": true
+            },
+            {
+              "edge_id": "SPUR-LP-EX-07",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "ne",
+            "upper_ramp",
+            "east",
+            "south",
+            "LP-EX-07"
+          ],
+          "travel_seconds_demo": 511.6
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "LP-EX-07",
+          "to_node": "dump",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-07",
+              "reverse": true
+            },
+            {
+              "edge_id": "R06",
+              "reverse": false
+            },
+            {
+              "edge_id": "R14",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "LP-EX-07",
+            "south",
+            "east",
+            "dump"
+          ],
+          "travel_seconds_demo": 285.7
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump",
+          "to_node": "LP-EX-07",
+          "edge_traversals": [
+            {
+              "edge_id": "R14",
+              "reverse": true
+            },
+            {
+              "edge_id": "R06",
+              "reverse": true
+            },
+            {
+              "edge_id": "SPUR-LP-EX-07",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump",
+            "east",
+            "south",
+            "LP-EX-07"
+          ],
+          "travel_seconds_demo": 285.7
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "LP-EX-07",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-07",
+              "reverse": true
+            },
+            {
+              "edge_id": "R06",
+              "reverse": false
+            },
+            {
+              "edge_id": "R07",
+              "reverse": false
+            },
+            {
+              "edge_id": "R08",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": false
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "LP-EX-07",
+            "south",
+            "east",
+            "upper_ramp",
+            "ne",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 511.6
+        }
+      ]
+    },
+    {
+      "id": "CYCLE-EX-08",
+      "excavator_id": "EX-08",
+      "loading_node_id": "LP-EX-08",
+      "dump_node_id": "dump",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "LP-EX-08",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": true
+            },
+            {
+              "edge_id": "SPUR-LP-EX-08",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "ne",
+            "upper_ramp",
+            "east",
+            "LP-EX-08"
+          ],
+          "travel_seconds_demo": 410.8
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "LP-EX-08",
+          "to_node": "dump",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-08",
+              "reverse": true
+            },
+            {
+              "edge_id": "R14",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "LP-EX-08",
+            "east",
+            "dump"
+          ],
+          "travel_seconds_demo": 184.9
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump",
+          "to_node": "LP-EX-08",
+          "edge_traversals": [
+            {
+              "edge_id": "R14",
+              "reverse": true
+            },
+            {
+              "edge_id": "SPUR-LP-EX-08",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump",
+            "east",
+            "LP-EX-08"
+          ],
+          "travel_seconds_demo": 184.9
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "LP-EX-08",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-08",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": false
+            },
+            {
+              "edge_id": "R08",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": false
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "LP-EX-08",
+            "east",
+            "upper_ramp",
+            "ne",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 410.8
+        }
+      ]
+    },
+    {
+      "id": "CYCLE-EX-09",
+      "excavator_id": "EX-09",
+      "loading_node_id": "load",
+      "dump_node_id": "dump",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "load",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": false
+            },
+            {
+              "edge_id": "R11",
+              "reverse": false
+            },
+            {
+              "edge_id": "R12",
+              "reverse": false
+            },
+            {
+              "edge_id": "R13",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "ne",
+            "upper_ramp",
+            "middle",
+            "inner_south",
+            "inner_west",
+            "load"
+          ],
+          "travel_seconds_demo": 576.2
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "load",
+          "to_node": "dump",
+          "edge_traversals": [
+            {
+              "edge_id": "R13",
+              "reverse": true
+            },
+            {
+              "edge_id": "R12",
+              "reverse": true
+            },
+            {
+              "edge_id": "R11",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": true
+            },
+            {
+              "edge_id": "R14",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "load",
+            "inner_west",
+            "inner_south",
+            "middle",
+            "upper_ramp",
+            "east",
+            "dump"
+          ],
+          "travel_seconds_demo": 652.9
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump",
+          "to_node": "load",
+          "edge_traversals": [
+            {
+              "edge_id": "R14",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": false
+            },
+            {
+              "edge_id": "R10",
+              "reverse": false
+            },
+            {
+              "edge_id": "R11",
+              "reverse": false
+            },
+            {
+              "edge_id": "R12",
+              "reverse": false
+            },
+            {
+              "edge_id": "R13",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump",
+            "east",
+            "upper_ramp",
+            "middle",
+            "inner_south",
+            "inner_west",
+            "load"
+          ],
+          "travel_seconds_demo": 652.9
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "load",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "R13",
+              "reverse": true
+            },
+            {
+              "edge_id": "R12",
+              "reverse": true
+            },
+            {
+              "edge_id": "R11",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": false
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "load",
+            "inner_west",
+            "inner_south",
+            "middle",
+            "upper_ramp",
+            "ne",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 576.2
+        }
+      ]
+    },
+    {
+      "id": "CYCLE-EX-10",
+      "excavator_id": "EX-10",
+      "loading_node_id": "LP-EX-10",
+      "dump_node_id": "dump_west",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "LP-EX-10",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": false
+            },
+            {
+              "edge_id": "R11",
+              "reverse": false
+            },
+            {
+              "edge_id": "R12",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-10",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "ne",
+            "upper_ramp",
+            "middle",
+            "inner_south",
+            "inner_west",
+            "LP-EX-10"
+          ],
+          "travel_seconds_demo": 512.1
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "LP-EX-10",
+          "to_node": "dump_west",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-10",
+              "reverse": true
+            },
+            {
+              "edge_id": "R12",
+              "reverse": true
+            },
+            {
+              "edge_id": "R11",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": true
+            },
+            {
+              "edge_id": "R06",
+              "reverse": true
+            },
+            {
+              "edge_id": "R05B",
+              "reverse": true
+            },
+            {
+              "edge_id": "R05A",
+              "reverse": true
+            },
+            {
+              "edge_id": "SPUR-dump_west",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "LP-EX-10",
+            "inner_west",
+            "inner_south",
+            "middle",
+            "upper_ramp",
+            "east",
+            "south",
+            "mid_west",
+            "wlower",
+            "dump_west"
+          ],
+          "travel_seconds_demo": 717.8
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump_west",
+          "to_node": "LP-EX-10",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-dump_west",
+              "reverse": true
+            },
+            {
+              "edge_id": "R05A",
+              "reverse": false
+            },
+            {
+              "edge_id": "R05B",
+              "reverse": false
+            },
+            {
+              "edge_id": "R06",
+              "reverse": false
+            },
+            {
+              "edge_id": "R07",
+              "reverse": false
+            },
+            {
+              "edge_id": "R10",
+              "reverse": false
+            },
+            {
+              "edge_id": "R11",
+              "reverse": false
+            },
+            {
+              "edge_id": "R12",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-10",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump_west",
+            "wlower",
+            "mid_west",
+            "south",
+            "east",
+            "upper_ramp",
+            "middle",
+            "inner_south",
+            "inner_west",
+            "LP-EX-10"
+          ],
+          "travel_seconds_demo": 717.8
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "LP-EX-10",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-10",
+              "reverse": true
+            },
+            {
+              "edge_id": "R12",
+              "reverse": true
+            },
+            {
+              "edge_id": "R11",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": false
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "LP-EX-10",
+            "inner_west",
+            "inner_south",
+            "middle",
+            "upper_ramp",
+            "ne",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 512.1
+        }
+      ]
+    },
+    {
+      "id": "CYCLE-EX-11",
+      "excavator_id": "EX-11",
+      "loading_node_id": "LP-EX-11",
+      "dump_node_id": "dump",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "LP-EX-11",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": false
+            },
+            {
+              "edge_id": "R11",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-11",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "ne",
+            "upper_ramp",
+            "middle",
+            "inner_south",
+            "LP-EX-11"
+          ],
+          "travel_seconds_demo": 437.2
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "LP-EX-11",
+          "to_node": "dump",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-11",
+              "reverse": true
+            },
+            {
+              "edge_id": "R11",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": true
+            },
+            {
+              "edge_id": "R14",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "LP-EX-11",
+            "inner_south",
+            "middle",
+            "upper_ramp",
+            "east",
+            "dump"
+          ],
+          "travel_seconds_demo": 513.9
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump",
+          "to_node": "LP-EX-11",
+          "edge_traversals": [
+            {
+              "edge_id": "R14",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": false
+            },
+            {
+              "edge_id": "R10",
+              "reverse": false
+            },
+            {
+              "edge_id": "R11",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-11",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump",
+            "east",
+            "upper_ramp",
+            "middle",
+            "inner_south",
+            "LP-EX-11"
+          ],
+          "travel_seconds_demo": 513.9
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "LP-EX-11",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-11",
+              "reverse": true
+            },
+            {
+              "edge_id": "R11",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": false
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "LP-EX-11",
+            "inner_south",
+            "middle",
+            "upper_ramp",
+            "ne",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 437.2
+        }
+      ]
+    },
+    {
+      "id": "CYCLE-EX-12",
+      "excavator_id": "EX-12",
+      "loading_node_id": "LP-EX-12",
+      "dump_node_id": "dump",
+      "legs": [
+        {
+          "state": "TO_LOAD",
+          "from_node": "yard",
+          "to_node": "LP-EX-12",
+          "edge_traversals": [
+            {
+              "edge_id": "R01",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-12",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "yard",
+            "north",
+            "ne",
+            "upper_ramp",
+            "middle",
+            "LP-EX-12"
+          ],
+          "travel_seconds_demo": 375.7
+        },
+        {
+          "state": "HAUL_LOADED",
+          "from_node": "LP-EX-12",
+          "to_node": "dump",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-12",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": true
+            },
+            {
+              "edge_id": "R14",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "LP-EX-12",
+            "middle",
+            "upper_ramp",
+            "east",
+            "dump"
+          ],
+          "travel_seconds_demo": 452.4
+        },
+        {
+          "state": "RETURN_EMPTY",
+          "from_node": "dump",
+          "to_node": "LP-EX-12",
+          "edge_traversals": [
+            {
+              "edge_id": "R14",
+              "reverse": true
+            },
+            {
+              "edge_id": "R07",
+              "reverse": false
+            },
+            {
+              "edge_id": "R10",
+              "reverse": false
+            },
+            {
+              "edge_id": "SPUR-LP-EX-12",
+              "reverse": false
+            }
+          ],
+          "node_ids": [
+            "dump",
+            "east",
+            "upper_ramp",
+            "middle",
+            "LP-EX-12"
+          ],
+          "travel_seconds_demo": 452.4
+        },
+        {
+          "state": "RETURN_DEPOT",
+          "from_node": "LP-EX-12",
+          "to_node": "yard",
+          "edge_traversals": [
+            {
+              "edge_id": "SPUR-LP-EX-12",
+              "reverse": true
+            },
+            {
+              "edge_id": "R10",
+              "reverse": true
+            },
+            {
+              "edge_id": "R08",
+              "reverse": false
+            },
+            {
+              "edge_id": "R09",
+              "reverse": false
+            },
+            {
+              "edge_id": "R01",
+              "reverse": true
+            }
+          ],
+          "node_ids": [
+            "LP-EX-12",
+            "middle",
+            "upper_ramp",
+            "ne",
+            "north",
+            "yard"
+          ],
+          "travel_seconds_demo": 375.7
+        }
+      ]
+    }
+  ],
+  "assignments": [
+    {
+      "truck_id": "TRK-001",
+      "excavator_id": "EX-01",
+      "cycle_id": "CYCLE-EX-01",
+      "start_delay_seconds_demo": 0,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-002",
+      "excavator_id": "EX-01",
+      "cycle_id": "CYCLE-EX-01",
+      "start_delay_seconds_demo": 24,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-003",
+      "excavator_id": "EX-02",
+      "cycle_id": "CYCLE-EX-02",
+      "start_delay_seconds_demo": 48,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-004",
+      "excavator_id": "EX-02",
+      "cycle_id": "CYCLE-EX-02",
+      "start_delay_seconds_demo": 72,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-005",
+      "excavator_id": "EX-03",
+      "cycle_id": "CYCLE-EX-03",
+      "start_delay_seconds_demo": 96,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-006",
+      "excavator_id": "EX-03",
+      "cycle_id": "CYCLE-EX-03",
+      "start_delay_seconds_demo": 120,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-007",
+      "excavator_id": "EX-04",
+      "cycle_id": "CYCLE-EX-04",
+      "start_delay_seconds_demo": 144,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-008",
+      "excavator_id": "EX-04",
+      "cycle_id": "CYCLE-EX-04",
+      "start_delay_seconds_demo": 168,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-009",
+      "excavator_id": "EX-05",
+      "cycle_id": "CYCLE-EX-05",
+      "start_delay_seconds_demo": 192,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-010",
+      "excavator_id": "EX-05",
+      "cycle_id": "CYCLE-EX-05",
+      "start_delay_seconds_demo": 216,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-011",
+      "excavator_id": "EX-06",
+      "cycle_id": "CYCLE-EX-06",
+      "start_delay_seconds_demo": 240,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-012",
+      "excavator_id": "EX-06",
+      "cycle_id": "CYCLE-EX-06",
+      "start_delay_seconds_demo": 264,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-013",
+      "excavator_id": "EX-07",
+      "cycle_id": "CYCLE-EX-07",
+      "start_delay_seconds_demo": 288,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-014",
+      "excavator_id": "EX-07",
+      "cycle_id": "CYCLE-EX-07",
+      "start_delay_seconds_demo": 312,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-015",
+      "excavator_id": "EX-08",
+      "cycle_id": "CYCLE-EX-08",
+      "start_delay_seconds_demo": 336,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-016",
+      "excavator_id": "EX-08",
+      "cycle_id": "CYCLE-EX-08",
+      "start_delay_seconds_demo": 360,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-017",
+      "excavator_id": "EX-09",
+      "cycle_id": "CYCLE-EX-09",
+      "start_delay_seconds_demo": 384,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-018",
+      "excavator_id": "EX-09",
+      "cycle_id": "CYCLE-EX-09",
+      "start_delay_seconds_demo": 408,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-019",
+      "excavator_id": "EX-10",
+      "cycle_id": "CYCLE-EX-10",
+      "start_delay_seconds_demo": 432,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-020",
+      "excavator_id": "EX-10",
+      "cycle_id": "CYCLE-EX-10",
+      "start_delay_seconds_demo": 456,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-021",
+      "excavator_id": "EX-11",
+      "cycle_id": "CYCLE-EX-11",
+      "start_delay_seconds_demo": 480,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-022",
+      "excavator_id": "EX-11",
+      "cycle_id": "CYCLE-EX-11",
+      "start_delay_seconds_demo": 504,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-023",
+      "excavator_id": "EX-12",
+      "cycle_id": "CYCLE-EX-12",
+      "start_delay_seconds_demo": 528,
+      "priority_demo": 1,
+      "verified": false
+    },
+    {
+      "truck_id": "TRK-024",
+      "excavator_id": "EX-12",
+      "cycle_id": "CYCLE-EX-12",
+      "start_delay_seconds_demo": 552,
+      "priority_demo": 1,
+      "verified": false
+    }
+  ]
+}
