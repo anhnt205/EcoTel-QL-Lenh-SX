@@ -19,7 +19,8 @@ async function exportTtl(t: TtlTable, unit: string, month: number, year: number,
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
   const wb = new Excel.Workbook();
   const ws = wb.addWorksheet("Thanh toán sản lượng");
-  const n = 2 + t.blocks.length * 4;
+  const w = BLOCK_HEAD.length; // số cột của một khối xe
+  const n = 2 + t.blocks.length * w;
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   // dòng 1: đơn vị + tiêu đề; dòng 2: phân xưởng + kỳ (như Excel)
   ws.getCell(1, 1).value = COMPANY;
@@ -40,16 +41,13 @@ async function exportTtl(t: TtlTable, unit: string, month: number, year: number,
   ws.mergeCells(top, 2, top + 2, 2);
   ws.getCell(top, 2).value = "mã hàng TTL";
   t.blocks.forEach((b, i) => {
-    const c0 = 3 + i * 4;
-    ws.mergeCells(top, c0, top, c0 + 3);
+    const c0 = 3 + i * w;
+    ws.mergeCells(top, c0, top, c0 + w - 1);
     ws.getCell(top, c0).value = b;
-    ws.mergeCells(top + 1, c0, top + 1, c0 + 1);
     ws.getCell(top + 1, c0).value = "C.độ BQ";
-    ws.getCell(top + 1, c0 + 2).value = "Sản lượng";
-    ws.getCell(top + 2, c0).value = "(Km)";
-    ws.getCell(top + 2, c0 + 1).value = "tấn đất";
-    ws.getCell(top + 2, c0 + 2).value = "M3,Tấn";
-    ws.getCell(top + 2, c0 + 3).value = "TKm";
+    ws.mergeCells(top + 1, c0 + 1, top + 1, c0 + w - 1);
+    ws.getCell(top + 1, c0 + 1).value = "Sản lượng";
+    BLOCK_HEAD.forEach((h, j) => (ws.getCell(top + 2, c0 + j).value = h));
   });
   for (let r = top; r < top + 3; r++)
     for (let c = 1; c <= n; c++) {
@@ -64,7 +62,7 @@ async function exportTtl(t: TtlTable, unit: string, month: number, year: number,
     for (let c = 1; c <= n; c++) {
       const cell = r.getCell(c);
       cell.border = border;
-      if (c > 2) cell.numFmt = BLOCK_SCALE[(c - 3) % 4] > 0 ? "#,##0.000" : "#,##0";
+      if (c > 2) cell.numFmt = BLOCK_SCALE[(c - 3) % w] > 0 ? "#,##0.000" : "#,##0";
     }
     if (row.kind === "head" || row.kind === "total") r.font = { bold: true };
   }
@@ -104,7 +102,7 @@ export default function TtlPaper({ defaultUnit = "" }: { defaultUnit?: string })
   });
   const table = useMemo(() => buildTtl(toLines(spec, rows.data ?? []).lines), [spec, rows.data]);
   const unitText = unit || "Tất cả";
-  const width = Math.max(900, 330 + table.blocks.length * 4 * 78);
+  const width = Math.max(900, 330 + table.blocks.length * BLOCK_HEAD.length * 78);
 
   return (
     <div>
@@ -158,15 +156,13 @@ export default function TtlPaper({ defaultUnit = "" }: { defaultUnit?: string })
                 <tr style={{ background: HEAD_BG }}>
                   <th rowSpan={3} className={`${TD} min-w-[230px]`}>Các chỉ tiêu</th>
                   <th rowSpan={3} className={`${TD} min-w-[90px]`}>mã hàng TTL</th>
-                  {table.blocks.map((b, i) => <th key={i} colSpan={4} className={`${TD} text-center`}>{b}</th>)}
+                  {table.blocks.map((b, i) => <th key={i} colSpan={BLOCK_HEAD.length} className={`${TD} text-center`}>{b}</th>)}
                 </tr>
                 <tr style={{ background: HEAD_BG }}>
-                  {table.blocks.map((_, i) => (
-                    <th key={i} colSpan={4} className={`${TD} text-center`}>
-                      <span className="inline-block w-1/2">C.độ BQ</span>
-                      <span className="inline-block w-1/2">Sản lượng</span>
-                    </th>
-                  ))}
+                  {table.blocks.flatMap((_, i) => [
+                    <th key={`${i}-cd`} className={`${TD} text-center`}>C.độ BQ</th>,
+                    <th key={`${i}-sl`} colSpan={BLOCK_HEAD.length - 1} className={`${TD} text-center`}>Sản lượng</th>,
+                  ])}
                 </tr>
                 <tr style={{ background: HEAD_BG }}>
                   {table.blocks.flatMap((_, i) => BLOCK_HEAD.map((h, j) => <th key={`${i}-${j}`} className={`${TD} text-center font-normal`}>{h}</th>))}
@@ -174,13 +170,13 @@ export default function TtlPaper({ defaultUnit = "" }: { defaultUnit?: string })
               </thead>
               <tbody>
                 {!table.rows.some((r) => r.kind === "total") && (
-                  <tr><td colSpan={2 + table.blocks.length * 4} className={`${TD} py-6 text-center italic text-slate-500`}>Không có số liệu trong kỳ / bộ lọc này.</td></tr>
+                  <tr><td colSpan={2 + table.blocks.length * BLOCK_HEAD.length} className={`${TD} py-6 text-center italic text-slate-500`}>Không có số liệu trong kỳ / bộ lọc này.</td></tr>
                 )}
                 {table.rows.some((r) => r.kind === "total") && table.rows.map((r, i) => (
                   <tr key={i} className={r.kind === "head" || r.kind === "total" ? "bg-amber-50 font-bold" : ""}>
                     <td className={`${TD} whitespace-pre`}>{r.label}</td>
                     <td className={TD}>{r.code}</td>
-                    {r.cells.map((v, j) => <td key={j} className={`${TD} text-right tabular-nums`}>{fmtCross(v, BLOCK_SCALE[j % 4])}</td>)}
+                    {r.cells.map((v, j) => <td key={j} className={`${TD} text-right tabular-nums`}>{fmtCross(v, BLOCK_SCALE[j % BLOCK_HEAD.length])}</td>)}
                   </tr>
                 ))}
               </tbody>

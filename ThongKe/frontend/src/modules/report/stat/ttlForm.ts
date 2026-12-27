@@ -2,7 +2,7 @@
  * BẢN THANH TOÁN SẢN LƯỢNG THAN - ĐẤT theo Mã hàng TTL — dựng lại theo Excel chủ dự án gửi 2026-12-27 (file TTL.xlsx, mỗi PXVT một bảng).
  * Dòng = chỉ tiêu theo "mã hàng TTL" (= TTL CLH của chủng loại hàng, production_results.cargo_ttl_code), đúng thứ tự / nhãn của mẫu;
  * dòng nhóm (I, II, III, IV…) là TỔNG các mã con như công thức Excel. Cột = Tổng, rồi từng chủng loại xe theo hạng (xe Roda riêng) ×
- * (C.độ BQ, tấn đất, Sản lượng, TKm). Số = SỐ TRẮC ĐỊA (surveyM3 / surveyTon / surveyTkm), như các biểu Kế toán khác.
+ * (C.độ BQ, Sản lượng, TKm) — cột "tấn đất" của file Excel là cột ẨN nên không hiện (chủ dự án 2026-12-28). Số = SỐ TRẮC ĐỊA (surveyM3 / surveyTon / surveyTkm), như các biểu Kế toán khác.
  * Hàm thuần — có test (tests/ttlForm.test.ts). File riêng để không đụng ktForms.ts.
  */
 import { blankLabel, foldVi, natural, type CrossLine, type CrossSpec } from "./crossForm";
@@ -83,17 +83,14 @@ export function ttlRowOf(code: string | undefined): string | null {
 interface Agg {
   /** tấn (mọi dòng) — mẫu số của C.độ BQ */
   ton: number;
-  /** tấn của hàng Đất — cột "tấn đất" */
-  tonDat: number;
   /** m3 (đất) / tấn (than) — cột "Sản lượng" */
   qty: number;
   tkm: number;
   any: boolean;
 }
-const zero = (): Agg => ({ ton: 0, tonDat: 0, qty: 0, tkm: 0, any: false });
+const zero = (): Agg => ({ ton: 0, qty: 0, tkm: 0, any: false });
 const add = (a: Agg, b: Agg) => {
   a.ton += b.ton;
-  a.tonDat += b.tonDat;
   a.qty += b.qty;
   a.tkm += b.tkm;
   a.any = a.any || b.any;
@@ -102,12 +99,12 @@ const add = (a: Agg, b: Agg) => {
 /** Hàng Than hay Đất của một dòng đã gom (trường class: splitClass). */
 const isCoalLine = (l: CrossLine) => l.cls === "Than";
 
-/** 4 ô của một khối cột: C.độ BQ (Km) = Tkm ÷ tấn, tấn đất, Sản lượng (m3 đất / tấn than), TKm. */
-export const BLOCK_HEAD = ["C.độ BQ (Km)", "tấn đất", "Sản lượng M3,Tấn", "TKm"] as const;
-export const BLOCK_SCALE = [3, 0, 0, 0] as const;
+/** 3 ô của một khối cột: C.độ BQ (Km) = Tkm ÷ tấn, Sản lượng (m3 đất / tấn than), TKm. */
+export const BLOCK_HEAD = ["(Km)", "M3,Tấn", "TKm"] as const;
+export const BLOCK_SCALE = [3, 0, 0] as const;
 
 function cellsOf(a: Agg): (number | null)[] {
-  return [a.any && a.ton > 0 ? a.tkm / a.ton : null, a.any ? a.tonDat : null, a.any ? a.qty : null, a.any ? a.tkm : null];
+  return [a.any && a.ton > 0 ? a.tkm / a.ton : null, a.any ? a.qty : null, a.any ? a.tkm : null];
 }
 
 export interface TtlRow {
@@ -146,7 +143,6 @@ export function buildTtl(lines: CrossLine[]): TtlTable {
     const id = ttlRowOf(l.row);
     const a: Agg = {
       ton: l.v.surveyTon ?? 0,
-      tonDat: isCoalLine(l) ? 0 : l.v.surveyTon ?? 0,
       qty: l.v.qty ?? 0,
       tkm: l.v.surveyTkm ?? 0,
       any: l.v.surveyTon != null || l.v.surveyM3 != null || l.v.surveyTkm != null,
@@ -197,6 +193,6 @@ export const TTL_SPEC: CrossSpec = {
   unitLabel: "PXVT",
   columns: () => [],
   footnote:
-    "Dòng theo Mã hàng TTL (TTL CLH của chủng loại hàng); dòng nhóm = tổng các mã con. Sản lượng: đất m3, than tấn; tấn đất chỉ cộng hàng Đất. C.độ BQ = Tkm ÷ tấn. Cột xe = chủng loại xe + nhóm hạng xe, chuyến Roda (mức tải RODA_2_3) tách cột riêng.",
+    "Dòng theo Mã hàng TTL (TTL CLH của chủng loại hàng); dòng nhóm = tổng các mã con. Sản lượng: đất m3, than tấn. C.độ BQ = Tkm ÷ tấn. Cột xe = chủng loại xe + nhóm hạng xe, chuyến Roda (mức tải RODA_2_3) tách cột riêng.",
   signers: ["Người lập biểu", "P. Trắc địa địa chất", "Quản đốc", "P.P KTTCTK"],
 };
