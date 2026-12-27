@@ -1,5 +1,5 @@
 import { DEMO_ASSIGNMENTS, DEMO_EQUIPMENT, DUMP, IMG_H, IMG_W, PCYCLES, PEDGES, PNODES, buildRoute, distToRoute, pedgeById, validatePersp } from './perspModel';
-import { DUMP_BAYS, LANE, MIN_GAP, PSim, advanceSim, createPerspSim, parkingSlots, recallToDepot, resumeShift, serviceOrder } from './perspSim';
+import { DUMP_BAYS, LANE, MIN_GAP, PSim, SPEED_EMPTY, SPEED_LOADED, advanceSim, createPerspSim, parkingSlots, recallToDepot, resumeShift, serviceOrder } from './perspSim';
 
 describe('mạng đường phối cảnh (gói v3)', () => {
     it('dữ liệu hợp lệ: nút/cạnh/chu trình/phân công', () => {
@@ -119,6 +119,10 @@ describe('mô phỏng xe trên ảnh phối cảnh', () => {
         let went = false;
         run(sim, 300, () => sim.trucks.forEach((t) => (went = went || t.state === 'TO_LOAD')));
         expect(went).toBe(true);
+    });
+    it('xe chạy rất chậm (mắt theo dõi được): tốc độ nền <= 15 px/s', () => {
+        expect(SPEED_EMPTY).toBeLessThanOrEqual(15);
+        expect(SPEED_LOADED).toBeLessThanOrEqual(SPEED_EMPTY);
     });
     it('điểm đổ là một điểm chung: mọi tuyến chở kết thúc tại đó', () => {
         PCYCLES.forEach((c) => expect(c.haul.nodeIds[c.haul.nodeIds.length - 1]).toBe(DUMP));
