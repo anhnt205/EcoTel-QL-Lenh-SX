@@ -754,7 +754,7 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
                     {expanded ? '✕' : '⛶'}
                 </Box>
                 {/* Chọn cảnh: phối cảnh (v3, mặc định) · 3D (v2, cần WebGL) · thiết bị thật */}
-                {([['persp', 'Phối cảnh', 'Cảnh Cao Sơn v3: ảnh nền phối cảnh 3D'], ...(NO_3D ? [] : [['demo', '3D', 'Cảnh Cao Sơn v2: địa hình 3D dựng từ ảnh vệ tinh']]), ['live', 'Thiết bị thật', 'Cảnh thiết bị thật theo lệnh và vị trí đang mô phỏng']] as [TwinScene, string, string][]).map(([k, label, title]) => (
+                {([['persp', 'Phối cảnh', 'Cảnh Cao Sơn v3: ảnh nền phối cảnh 3D'], ...(NO_3D ? [] : [['demo', '3D', 'Cảnh Cao Sơn v2: địa hình 3D dựng từ ảnh vệ tinh']])] as [TwinScene, string, string][]).map(([k, label, title]) => (
                     <Box key={k} component="button" type="button" title={title} aria-pressed={scene === k} onClick={() => setScene(k)} sx={tb({ width: 'auto', px: 1, fontSize: 11, ...(scene === k ? { bgcolor: k === 'live' ? (barMode ? 'rgba(14,165,233,.35)' : 'rgba(14,165,233,.55)') : (barMode ? 'rgba(245,158,11,.35)' : 'rgba(245,158,11,.55)') } : {}) })}>
                         {label}
                     </Box>

@@ -13,10 +13,10 @@ const hasWebGL = (): boolean => {
         return false;
     }
 };
+// Nút "Thiết bị thật" đã bỏ (chủ dự án 2026-12-27): giá trị 'live' đã lưu ở máy cũ được coi như cảnh phối cảnh.
 const read = (): TwinScene => {
     try {
         const v = localStorage.getItem(KEY);
-        if (v === 'live') return 'live';
         if (v === 'demo' && typeof document !== 'undefined' && hasWebGL()) return 'demo'; // cảnh 3D cần WebGL; cảnh phối cảnh (Canvas 2D) thì không
         return 'persp';
     } catch {

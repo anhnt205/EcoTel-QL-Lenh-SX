@@ -1,4 +1,4 @@
-import { layoutLabels } from './demoLabels';
+import { layoutLabels, layoutLabelsBump } from './demoLabels';
 
 const B = { w: 1000, h: 600 };
 describe('bố trí nhãn không chồng chéo', () => {
@@ -22,5 +22,22 @@ describe('bố trí nhãn không chồng chéo', () => {
         const two = [{ key: 'a', x: 100, y: 100, w: 60, h: 20, prio: 3 }, { key: 'b', x: 105, y: 100, w: 60, h: 20, prio: 3 }];
         expect([...layoutLabels(two, B, new Set(['b']))]).toEqual(['b']);
         expect([...layoutLabels(two, B, new Set(['a']))]).toEqual(['a']);
+    });
+});
+
+describe('layoutLabelsBump', () => {
+    it('nhãn xe bị đè thì đẩy lên thay vì ẩn; nhãn không bump vẫn ẩn như cũ', () => {
+        const a = { key: 'a', x: 100, y: 100, w: 40, h: 15, prio: 5 };
+        const b = { key: 'b', x: 105, y: 100, w: 40, h: 15, prio: 1, bump: 3 };
+        const c = { key: 'c', x: 105, y: 100, w: 40, h: 15, prio: 1 };
+        const out = layoutLabelsBump([a, b, c], { w: 800, h: 600 });
+        expect(out.get('a')).toBe(0);
+        expect(out.get('b')).toBeLessThan(0); // đẩy lên
+        expect(out.has('c')).toBe(false); // không bump → ẩn
+    });
+    it('đẩy lên mà vẫn đè hết nấc thì ẩn', () => {
+        const base = { x: 100, y: 100, w: 40, h: 15, prio: 1 };
+        const cands = Array.from({ length: 6 }, (_, i) => ({ ...base, key: `k${i}`, bump: 2 }));
+        expect(layoutLabelsBump(cands, { w: 800, h: 600 }).size).toBe(3);
     });
 });
