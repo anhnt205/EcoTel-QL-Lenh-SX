@@ -1,9 +1,10 @@
-// Cảnh đang xem của màn Digital Twin: 'demo' = Cao Sơn Digital Twin v2 (dữ liệu mô phỏng của gói demo), 'live' = cảnh thiết bị thật theo lệnh/vị trí đang mô phỏng (cảnh cũ, giữ nguyên).
+// Cảnh đang xem của màn Digital Twin: 'persp' = Cao Sơn Digital Twin v3 (ảnh nền phối cảnh + sprite, mô phỏng; mặc định), 'demo' = Cao Sơn Digital Twin v2 (địa hình 3D dựng từ Sentinel-2, mô phỏng),
+// 'live' = cảnh thiết bị thật theo lệnh/vị trí đang mô phỏng (cảnh cũ, giữ nguyên).
 // Lưu theo máy người dùng (localStorage); OverviewMap (thanh thiết bị bên phải) và TwinMap (khung bản đồ) dùng chung.
 import { useSyncExternalStore } from 'react';
 
-export type TwinScene = 'live' | 'demo';
-const KEY = 'twin.scene';
+export type TwinScene = 'live' | 'demo' | 'persp';
+const KEY = 'twin.scene.v3'; // khoá mới: mọi máy vào cảnh phối cảnh lần đầu, sau đó nhớ lựa chọn
 const hasWebGL = (): boolean => {
     try {
         const c = document.createElement('canvas');
@@ -14,10 +15,12 @@ const hasWebGL = (): boolean => {
 };
 const read = (): TwinScene => {
     try {
-        if (typeof document !== 'undefined' && !hasWebGL()) return 'live'; // không có WebGL: chỉ còn cảnh 2D cũ
-        return localStorage.getItem(KEY) === 'live' ? 'live' : 'demo';
+        const v = localStorage.getItem(KEY);
+        if (v === 'live') return 'live';
+        if (v === 'demo' && typeof document !== 'undefined' && hasWebGL()) return 'demo'; // cảnh 3D cần WebGL; cảnh phối cảnh (Canvas 2D) thì không
+        return 'persp';
     } catch {
-        return 'demo';
+        return 'persp';
     }
 };
 let cur: TwinScene = read();
