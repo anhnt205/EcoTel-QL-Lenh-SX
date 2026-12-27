@@ -1,7 +1,7 @@
 /**
  * Mẫu 5A (vận chuyển ĐẤT ĐÁ) và 6A (vận chuyển THAN) — đúng bố cục và công thức của Excel chủ dự án gửi ("Tháng 10 MẪU 5A, 6A thêm xe
  * roda - tách dabunke", sheet 5A(STK) / 6A(STK); bản số trắc địa cùng bố cục). Cột đầu dòng: TT | QLTB | Máy xúc | Mã hàng; cột số theo
- * TỪNG PXVT: các chủng loại xe (khoá vehicleTypeRankGroupRodaKey, vd CAT777E_C_Roda) rồi "TỔNG VTx", nhiều PXVT thì thêm "TỔNG CỘNG CTY".
+ * TỪNG PXVT: các chủng loại xe (khoá vehicleTypeRankGroupRodaKey, vd CAT777E_C_Roda) rồi "TỔNG PXVTx", nhiều PXVT thì thêm "TỔNG CỘNG CTY".
  * Dòng cố định theo mẫu (mục, nhóm mã 5a, dòng a, b, c… theo đơn vị xúc, dòng "Trong đó", dòng kiểm tra tổng); máy xúc chỉ hiện khi có số.
  * Công thức Excel: chuyến bùn trộn / bùn chặn được ghi 2 dòng (B.TRON + DBTron, mỗi dòng một phần khối lượng) nên CỘT CHUYẾN của dòng máy
  * Đất CBSX, Đất CN trừ dòng bùn (mỗi chuyến đếm một lần); cột m3 và Tkm không trừ. Hàm thuần — có test (tests/pxvt56.test.ts).
@@ -185,13 +185,13 @@ function rows6(lines: CrossLine[], cells: Cells): CrossRow[] {
 
 // ---------------------------------------------------------------- cột
 
-/** "PXVT1" → "VT1" như Excel. */
-export const pxvtName = (unit: string) => (unit ? unit.replace(/^PX(?=VT)/i, "") : "Chưa gán PXVT");
+/** Tên đơn vị ghi đủ "PXVT1" (chủ dự án 2026-12-28: "PXVT1 chứ không phải VT1"). */
+export const pxvtName = (unit: string) => unit || "Chưa gán PXVT";
 
 const col = (h1: string, h2: string, h3: string, pick: (l: CrossLine) => boolean, measure: string, scale: number): CrossColumn => ({ h1, h2, h3, pick, measure, scale });
 const sorted = (values: string[]) => [...new Set(values)].sort((a, b) => (!a ? 1 : 0) - (!b ? 1 : 0) || natural(a, b));
 
-/** Mỗi PXVT: các chủng loại xe có số rồi "TỔNG VTx"; nhiều PXVT thì thêm "TỔNG CỘNG CTY". */
+/** Mỗi PXVT: các chủng loại xe có số rồi "TỔNG PXVTx"; nhiều PXVT thì thêm "TỔNG CỘNG CTY". */
 function vehicleColumns(volLabel: string, vol: string, tkm: string) {
   return (_cols: { cls: string; col: string }[], lines: CrossLine[]): CrossColumn[] => {
     const block = (h1: string, h2: string, pick: (l: CrossLine) => boolean) => [

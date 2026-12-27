@@ -20,8 +20,6 @@ const TITLE: Record<string, string> = {
   "04B": "BÁO CÁO KHỐI LƯỢNG NGHIỆM THU VẬN CHUYỂN - SỐ TRẮC ĐỊA",
 };
 const FORM_CODE: Record<string, string> = { "KT-04A": "Mẫu 4a", "04B": "Mẫu 4b" };
-/** Ô đơn vị của Excel ghi "VT1" (không có chữ PX). */
-const unitLabelOf = (unit: string) => (unit ? unit.replace(/^PX(?=VT)/i, "") : "Tất cả");
 
 async function exportPxvt04(layout: Pxvt04Layout, rows: Pxvt04Row[], specId: string, unit: string, period: string, file: string) {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
@@ -103,7 +101,7 @@ export default function Pxvt04Paper({ specId, defaultUnit = "" }: { specId: stri
   }, [spec, rows.data, shifts.data]);
   const { layout, rows: body } = built;
   const period = `THÁNG ${pad(month)} NĂM ${year}`;
-  const unitText = unitLabelOf(unit);
+  const unitText = unit || "Tất cả";
   const heads = [1, 2, 3, 4].map((r) => layout.heads.filter((h) => h.r === r));
   const fmt = (r: Pxvt04Row, j: number) => fmtCross(r.cells[j], layout.cols[j].scale);
 

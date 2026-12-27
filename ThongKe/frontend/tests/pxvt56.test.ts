@@ -26,7 +26,7 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
   });
 
   it("tên PXVT và khoá so mã như Excel", () => {
-    expect([pxvtName("PXVT1"), codeNorm("SPNT.BC")]).toEqual(["VT1", "spntbc"]);
+    expect([pxvtName("PXVT1"), codeNorm("SPNT.BC")]).toEqual(["PXVT1", "spntbc"]);
   });
 
   // keys: excavator, xe_khoá, clh5a, clh4a, cargoTypeCode, excavatorUnitCode, vehicleUnitCode — values: tripCount, totalM3, totalTkm
@@ -45,15 +45,15 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
   const at = (h1: string, h3: string) => t.columns.findIndex((c) => c.h1 === h1 && c.h3 === h3);
   const row = (label: string, after?: string) => t.rows.find((r) => r.label === label && (after === undefined || r.after === after))!;
 
-  it("cột theo từng PXVT: chủng loại xe rồi TỔNG VTx, cuối là TỔNG CỘNG CTY", () => {
+  it("cột theo từng PXVT: chủng loại xe rồi TỔNG PXVTx, cuối là TỔNG CỘNG CTY", () => {
     const hr = headerRows(t.columns);
-    expect(hr[0].map((c) => c.text)).toEqual(["CAT777E_C", "CAT777E_C_Roda", "TỔNG VT1", "HD785-7_B", "TỔNG VT4", "TỔNG CỘNG CTY"]);
-    expect(t.columns.slice(0, 3).map((c) => [c.h2, c.h3])).toEqual([["VT1", "Chuyến"], ["VT1", "m3"], ["VT1", "Tkm"]]);
+    expect(hr[0].map((c) => c.text)).toEqual(["CAT777E_C", "CAT777E_C_Roda", "TỔNG PXVT1", "HD785-7_B", "TỔNG PXVT4", "TỔNG CỘNG CTY"]);
+    expect(t.columns.slice(0, 3).map((c) => [c.h2, c.h3])).toEqual([["PXVT1", "Chuyến"], ["PXVT1", "m3"], ["PXVT1", "Tkm"]]);
   });
 
   it("một PXVT thì không có TỔNG CỘNG CTY", () => {
     const one = buildCross(spec, toLines(spec, raw.slice(0, 3)).lines);
-    expect([...new Set(one.columns.map((c) => c.h1))]).toEqual(["CAT777E_C", "CAT777E_C_Roda", "TỔNG VT1"]);
+    expect([...new Set(one.columns.map((c) => c.h1))]).toEqual(["CAT777E_C", "CAT777E_C_Roda", "TỔNG PXVT1"]);
   });
 
   it("dòng cố định theo mẫu; bùn trộn không đếm lặp chuyến nhưng m3 cộng đủ; số chưa gán 5a không mất", () => {
@@ -67,18 +67,18 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
     ]);
     // 10 + 20 (đất trộn) + 3 + 4 + 5 + 1 = 43; 2 chuyến dòng bùn trộn không cộng
     expect(t.rows[0].cells[at("TỔNG CỘNG CTY", "Chuyến")]).toBe(43);
-    expect(row("Đất CBSX").cells[at("TỔNG VT1", "m3")]).toBe(640);
-    expect(row("Đất CBSX").cells[at("TỔNG VT1", "Chuyến")]).toBe(20);
+    expect(row("Đất CBSX").cells[at("TỔNG PXVT1", "m3")]).toBe(640);
+    expect(row("Đất CBSX").cells[at("TỔNG PXVT1", "Chuyến")]).toBe(20);
     expect(t.rows[0].cells[at("TỔNG CỘNG CTY", "m3")]).toBe(1305);
     const note = row("Trong đó: Bùn trộn");
     expect([note.no, note.before, note.after, note.cells[at("CAT777E_C_Roda", "m3")]]).toEqual(["*", "P9.", "B.TRON", 40]);
-    expect(row("Kiểm tra tổng Bùn trộn").cells[at("TỔNG VT1", "Chuyến")]).toBe(2);
+    expect(row("Kiểm tra tổng Bùn trộn").cells[at("TỔNG PXVT1", "Chuyến")]).toBe(2);
     // dòng máy: QLTB | máy xúc | mã hàng
     const machine = row("P9.", "DatSX");
-    expect([machine.before, machine.cells[at("TỔNG VT1", "Chuyến")]]).toEqual(["CTKT1", 20]);
+    expect([machine.before, machine.cells[at("TỔNG PXVT1", "Chuyến")]]).toEqual(["CTKT1", 20]);
     // Bùn ướt theo mã chủng loại hàng B.Duot như Excel, không theo cột 4a
     expect(t.rows.some((r) => r.label === "Trong đó: Bùn ướt")).toBe(false);
-    expect(row("Trong đó đất đổ bồi trộn bùn").cells[at("TỔNG VT4", "Chuyến")]).toBe(4);
+    expect(row("Trong đó đất đổ bồi trộn bùn").cells[at("TỔNG PXVT4", "Chuyến")]).toBe(4);
   });
 
   it("6A: mục I (dòng a-d + máy), II đủ 10 nhóm như mẫu; cám từng mã; NKCN đánh a, b…", () => {
