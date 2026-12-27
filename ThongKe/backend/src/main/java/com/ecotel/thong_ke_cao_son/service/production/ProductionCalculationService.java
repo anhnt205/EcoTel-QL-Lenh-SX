@@ -873,8 +873,8 @@ public class ProductionCalculationService {
         boolean coalBlock = isCoalProduct(key.product());
         c.setSurveyM3(coalBlock ? s.getCoalM3() : s.getEarthM3());
         // STD để trống ô tấn nhưng có m3 + thể trọng → tấn = m3 × thể trọng (nhân số nguyên bản)
-        c.setSurveyTon(effectiveStdTon(coalBlock ? s.getCoalTon() : s.getEarthTon(), c.getSurveyM3(),
-                coalBlock ? s.getCoalBulkDensity() : s.getEarthBulkDensity()));
+        // Đất: tấn tính đủ số lẻ (m3 × thể trọng). Than: bảng tính nhập tấn là số nguyên nên giữ số đã khai.
+        c.setSurveyTon(coalBlock ? effectiveStdTon(s.getCoalTon(), c.getSurveyM3(), s.getCoalBulkDensity()) : earthStdTon(s));
         // 2026-12-26 (chủ dự án: "đang ko tính được TĐ Tổng tkm"): STD khai tấn + cung độ nhưng để trống ô tkm → tkm = STD tấn × cung độ STD
         c.setSurveyTkm(effectiveStdTkm(coalBlock ? s.getCoalTkm() : s.getEarthTkm(), c.getSurveyTon(),
                 coalBlock ? s.getCoalHaulDistance() : s.getEarthHaulDistance()));
@@ -895,6 +895,23 @@ public class ProductionCalculationService {
         if (ton != null) return ton;
         if (m3 == null || bulkDensity == null) return null;
         return m3.multiply(bulkDensity);
+    }
+
+    /**
+     * STD tấn ĐẤT dùng để TÍNH (2026-12-28, chủ dự án: "số tính toán để nguyên, hiển thị làm tròn"), đúng cột E của sheet STD:
+     * {@code m3 × thể trọng}, riêng khoá SX đuôi BK / SPNT thì {@code ROUND(…, 0)}. Ô tấn đã lưu chỉ là số LÀM TRÒN của phép nhân
+     * (form STD lưu số nguyên: 744 thay cho 282 × 2,639 = 744,198) thì lấy lại số đủ; khai tấn lệch quá 0,5 thì theo số khai.
+     */
+    public static BigDecimal earthStdTon(SurveyStandard s) {
+        String key = s.getSeamGroupExcavatorKey() == null ? "" : s.getSeamGroupExcavatorKey().trim().toUpperCase(java.util.Locale.ROOT);
+        boolean whole = s.getCatalogType() != SurveyStandard.CatalogType.DAT_CN && (key.endsWith("BK") || key.endsWith("SPNT"));
+        BigDecimal ton = s.getEarthTon();
+        if (s.getEarthM3() == null || s.getEarthBulkDensity() == null) return ton;
+        BigDecimal exact = s.getEarthM3().multiply(s.getEarthBulkDensity());
+        if (whole) exact = exact.setScale(0, java.math.RoundingMode.HALF_UP);
+        if (ton == null) return exact;
+        boolean onlyRounded = ton.stripTrailingZeros().scale() <= 0 && ton.subtract(exact).abs().compareTo(new BigDecimal("0.5")) <= 0;
+        return onlyRounded ? exact : ton;
     }
 
     static BigDecimal effectiveStdTkm(BigDecimal tkm, BigDecimal ton, BigDecimal haulDistance) {

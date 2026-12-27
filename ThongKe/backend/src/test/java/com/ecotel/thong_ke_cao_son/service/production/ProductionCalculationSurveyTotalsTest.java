@@ -302,6 +302,30 @@ class ProductionCalculationSurveyTotalsTest {
         assertThat(ProductionCalculationService.ratio(new BigDecimal("110"), new BigDecimal("100"))).isEqualByComparingTo("1.1");
     }
 
+    private static com.ecotel.thong_ke_cao_son.model.SurveyStandard std(
+            com.ecotel.thong_ke_cao_son.model.SurveyStandard.CatalogType type, String key, String m3, String density, String ton) {
+        var s = new com.ecotel.thong_ke_cao_son.model.SurveyStandard();
+        s.setCatalogType(type);
+        s.setSeamGroupExcavatorKey(key);
+        s.setEarthM3(new BigDecimal(m3));
+        s.setEarthBulkDensity(new BigDecimal(density));
+        s.setEarthTon(ton == null ? null : new BigDecimal(ton));
+        return s;
+    }
+
+    @Test
+    void earthStdTonKeepsDecimalsLikeTheWorkbook() {
+        var cn = com.ecotel.thong_ke_cao_son.model.SurveyStandard.CatalogType.DAT_CN;
+        var sx = com.ecotel.thong_ke_cao_son.model.SurveyStandard.CatalogType.DAT_SX_THAN_SX;
+        // 282 × 2,639 = 744,198 dù ô tấn lưu số làm tròn 744
+        assertThat(ProductionCalculationService.earthStdTon(std(cn, "13-1._30_P12._CS", "282", "2.639", "744"))).isEqualByComparingTo("744.198");
+        // khoá SX đuôi BK / SPNT: bảng tính làm tròn
+        assertThat(ProductionCalculationService.earthStdTon(std(sx, "13-1._30_P12._CS_BK", "282", "2.639", null))).isEqualByComparingTo("744");
+        assertThat(ProductionCalculationService.earthStdTon(std(sx, "13-1._30_P12._CS_SPNT", "282", "2.639", "744"))).isEqualByComparingTo("744");
+        // khai tấn khác hẳn phép nhân thì theo số khai
+        assertThat(ProductionCalculationService.earthStdTon(std(cn, "13-1._30_P12._CS", "282", "2.639", "800"))).isEqualByComparingTo("800");
+    }
+
     @Test
     void emptyStdTonFallsBackToM3TimesBulkDensity() {
         assertThat(ProductionCalculationService.effectiveStdTon(null, new BigDecimal("65057"), new BigDecimal("2.641"))).isEqualByComparingTo("171815.537");

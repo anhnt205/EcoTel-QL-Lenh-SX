@@ -100,13 +100,13 @@ public class AreaApplicationReportService {
             if (s.getCatalogType() == SurveyStandard.CatalogType.DAT_CN) {
                 if (cnSurveyM3 == null) {
                     cnSurveyM3 = s.getEarthM3();
-                    cnSurveyTon = s.getEarthTon();
+                    cnSurveyTon = ProductionCalculationService.earthStdTon(s);
                     cnSurveyTkm = s.getEarthTkm();
                 }
             } else {
                 if (sxSurveyM3 == null) {
                     sxSurveyM3 = s.getEarthM3();
-                    sxSurveyTon = s.getEarthTon();
+                    sxSurveyTon = ProductionCalculationService.earthStdTon(s);
                     sxSurveyTkm = s.getEarthTkm();
                 }
                 if (coalSurveyM3 == null) {
