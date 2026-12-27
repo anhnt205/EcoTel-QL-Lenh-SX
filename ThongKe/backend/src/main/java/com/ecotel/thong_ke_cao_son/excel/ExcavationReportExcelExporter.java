@@ -150,7 +150,7 @@ public class ExcavationReportExcelExporter {
             dd.add("Nơi nhận tải", COL_RECEIVING, catalogs.receivingPoints(), last, "Nhóm vỉa");
             dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last, "ĐVQL xe", "Chủng loại xe");
             dd.add("Chủng loại hàng", COL_CARGO, catalogs.cargoTypes(), last, "Nhóm hàng", "Phân loại");
-            dd.addFixed(COL_LOAD_LEVEL, new String[]{"Đủ tải", "Roda(2/3T)"}, last);
+            dd.addFixed(COL_LOAD_LEVEL, new String[]{"Đủ tải", "Roda"}, last);
             // 2026-12-09: cột tự tính — tra theo danh mục đã chọn (tô xám, khóa gõ)
             dd.lookupColumn(col("Phân loại"), "Chủng loại hàng", 3, COL_CARGO, last, derivedStyle);
             dd.lookupColumn(col("Chủng loại xe"), "Số xe", 3, COL_VEHICLE, last, derivedStyle);
@@ -236,7 +236,7 @@ public class ExcavationReportExcelExporter {
         String raw = "IFERROR(" + avgModel.apply(area, veh) + ",IFERROR(" + avgModel.apply(all, veh) + ",IFERROR("
                 + avgModel.apply(area, vtype) + ",IFERROR(" + avgModel.apply(all, vtype) + ",\"\"))))";
         String s = "SUBSTITUTE(SUBSTITUTE(" + load + ",\"Khác (\",\"\"),\")\",\"\")";
-        String roda = "IF(" + load + "=\"Roda(2/3T)\",0.6666666667,IF(" + load + "=\"Đủ tải\",1,IFERROR(LEFT(" + s + ",FIND(\"/\"," + s
+        String roda = "IF(OR(" + load + "=\"Roda\"," + load + "=\"Roda(2/3T)\"),0.6666666667,IF(" + load + "=\"Đủ tải\",1,IFERROR(LEFT(" + s + ",FIND(\"/\"," + s
                 + ")-1)/MID(" + s + ",FIND(\"/\"," + s + ")+1,9),1)))";
         // ĐẤT: làm tròn sau khi nhân Roda (2 số); THAN/chưa rõ: làm tròn mô hình 1 số rồi nhân Roda (4 số) — như ExcavationTripMetricsService
         String model1 = "IF(OR(" + cargo + "=\"\"," + veh + "=\"\",COUNT(" + ymd + ")<3),\"\",IFERROR(IF(" + kind + "=\"Đất\",ROUND(" + raw + "*" + roda

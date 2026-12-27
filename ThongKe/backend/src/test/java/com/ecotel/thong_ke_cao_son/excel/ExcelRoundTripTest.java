@@ -575,7 +575,7 @@ class ExcelRoundTripTest {
         List<String> headers = headersOf(file);
         assertEquals(List.of("Năm", "Tháng", "Ngày", "Ca", "Khu vực xúc", "Máy xúc", "Nơi nhận tải (Vỉa/Kho)", "Tầng nhận tải", "Tầng dỡ tải",
                 "CĐ toàn tuyến (km)", "Nâng tải toàn tuyến (m)", "CĐ dốc cục bộ (km)", "Dốc cục bộ (m)",
-                "Nơi dỡ tải", "Chủng loại hàng", "Số xe", "Số chuyến", "Nâng tải bình quân", "KL qua cân (tấn)", "Roda(2/3T); Khác",
+                "Nơi dỡ tải", "Chủng loại hàng", "Số xe", "Số chuyến", "Nâng tải bình quân", "KL qua cân (tấn)", "Roda; Khác",
                 "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi (đất-m3, than-tấn)", "Ca xe", "Xe bổ túc", "Ngày mưa",
                 "NL tồn đầu", "NL tồn cuối", "NL lĩnh", "Thẻ lương",
                 // cột phần mềm tự tính — tô xám, công thức tra danh mục
@@ -599,7 +599,7 @@ class ExcelRoundTripTest {
     void excavationDownloadHasOnlyInputColumnsInFormOrder() throws Exception {
         List<String> headers = headersOf(ktExport(ktReport()));
         assertEquals(List.of("Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải (Vỉa/Kho)", "Tầng xúc", "Số xe", "Số chuyến",
-                "Roda(2/3T); Khác", "Chủng loại hàng", "Trừ vơi (đất-m3, than-tấn)", "Nhóm tầng xúc", "Phân loại", "Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn",
+                "Roda; Khác", "Chủng loại hàng", "Trừ vơi (đất-m3, than-tấn)", "Nhóm tầng xúc", "Phân loại", "Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn",
                 "Chủng loại xe", "ĐVQL xe", "ĐVQL máy", "Mã chuyến"), headers);
     }
 
@@ -662,7 +662,7 @@ class ExcelRoundTripTest {
                 String name = cell.getStringCellValue();
                 if (name.equals("Chủng loại hàng")) cell.setCellValue("Loại hàng");
                 if (name.equals("Thẻ lương")) cell.setCellValue("Số thẻ lương");
-                if (name.equals("Roda(2/3T); Khác")) cell.setCellValue("Mức tải");
+                if (name.equals("Roda; Khác")) cell.setCellValue("Mức tải");
             }
             wb.write(out);
             ExcelImportResultResponse result = vtImporter().importFile(file(out.toByteArray()));

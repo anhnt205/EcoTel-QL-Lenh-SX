@@ -7,10 +7,10 @@ export const ENTRY_CELL_CLASS =
   "px-2 py-2 text-center border-r border-gray-100 dark:border-gray-800/60 whitespace-nowrap overflow-hidden text-ellipsis";
 
 export const LOAD_FULL = "Đủ tải";
-export const LOAD_RODA = "Roda(2/3T)";
+export const LOAD_RODA = "Roda";
 export const LOAD_OTHER = "Khác";
 /** Tiêu đề cột mức tải ở form + bảng nhập liệu (2026-12-03: bỏ chữ "Tải trọng"). */
-export const LOAD_COLUMN_LABEL = "Roda(2/3T); Khác";
+export const LOAD_COLUMN_LABEL = "Roda; Khác";
 
 export const LOAD_STATUS_OPTIONS = [
   { value: LOAD_FULL, label: LOAD_FULL },
@@ -39,7 +39,7 @@ export const enteredByLabel = (salaryCode?: string | null, fullName?: string | n
 
 export type LoadLevelTypeCode ="FULL_LOAD" | "RODA_2_3" | "OTHER";
 
-/** Nhãn của mức tải RODA_2_3 — luôn "Roda(2/3T)" (giá trị phụ cũ "2/3T" nếu còn trong CSDL thì bỏ qua). */
+/** Nhãn của mức tải RODA_2_3 — luôn "Roda" (2026-12-28, chủ dự án: "sửa option Roda 2/3 > Roda"; trước đây "Roda(2/3T)") (giá trị phụ cũ "2/3T" nếu còn trong CSDL thì bỏ qua). */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const rodaLabel = (_custom?: string | null): string => LOAD_RODA;
 

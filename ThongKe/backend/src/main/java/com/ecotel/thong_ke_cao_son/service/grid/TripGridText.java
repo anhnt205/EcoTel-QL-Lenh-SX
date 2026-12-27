@@ -25,7 +25,7 @@ public final class TripGridText {
     }
 
     public static final String LOAD_FULL = "Đủ tải";
-    public static final String LOAD_RODA = "Roda(2/3T)";
+    public static final String LOAD_RODA = "Roda";
 
     // ── định dạng số kiểu vi-VN: 1.234,5 (giống Number.toLocaleString("vi-VN", { maximumFractionDigits })) ──
     private static final DecimalFormatSymbols VI_SYMBOLS = new DecimalFormatSymbols();

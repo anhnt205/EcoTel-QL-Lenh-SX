@@ -406,7 +406,7 @@ public class TransportReportExcelImporter {
         // 2026-12-21: file mới cũng có chữ «Roda» ở cột «KL qua cân (tấn)» (cột số) — xử lý y hệt: bỏ khỏi cột số, Mức tải = Roda
         for (String column : new String[]{"Nâng tải bình quân", "KL qua cân (tấn)"}) {
             String v = l.get(column).strip();
-            if (!v.isEmpty() && v.regionMatches(true, 0, "Roda", 0, 4)) l = l.with(column, "").with("Mức tải", "Roda(2/3T)");
+            if (!v.isEmpty() && v.regionMatches(true, 0, "Roda", 0, 4)) l = l.with(column, "").with("Mức tải", "Roda");
         }
         return l;
     }

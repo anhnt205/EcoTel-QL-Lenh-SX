@@ -182,7 +182,7 @@ export const SupplementTripModal: React.FC<Props> = ({ item, side, onClose }) =>
             </div>,
           )}
           {field(
-            "Roda(2/3T); Khác",
+            "Roda; Khác",
             <div className="flex gap-2">
               <select
                 className="h-9 flex-1 rounded-md border border-gray-300 bg-white px-2 text-sm dark:bg-gray-900 dark:border-gray-700"

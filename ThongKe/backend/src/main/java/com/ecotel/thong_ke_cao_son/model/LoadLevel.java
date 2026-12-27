@@ -31,16 +31,17 @@ public class LoadLevel {
 
     /**
      * Nhãn duy nhất của mức RODA_2_3 — chủ dự án 2026-12-03: "bỏ chữ tải trọng, chuyển thành Roda(2/3T); Khác, trong đó
-     * có 3 option: Đủ tải, Roda(2/3T), Khác, chọn mặc định là Đủ tải". Tính như cũ (hệ số 2/3 + phụ cấp Roda).
+     * có 3 option: Đủ tải, Roda(2/3T), Khác, chọn mặc định là Đủ tải". 2026-12-28: tên hiện là "Roda" ("sửa option Roda 2/3 > Roda").
+     * Tính như cũ (hệ số 2/3 + phụ cấp Roda).
      */
-    public static final String RODA_LABEL = "Roda(2/3T)";
+    public static final String RODA_LABEL = "Roda";
 
     /** Giá trị phụ hợp lệ để lưu cho từng loại mức tải (mọi chỗ ghi LoadLevel dùng chung): chỉ OTHER có x/y. */
     public static String customValueFor(LoadLevelType type, String customValue) {
         return type == LoadLevelType.OTHER ? customValue : null;
     }
 
-    /** Nhãn hiển thị: Đủ tải / Roda(2/3T) / giá trị x/y (OTHER). */
+    /** Nhãn hiển thị: Đủ tải / Roda / giá trị x/y (OTHER). */
     public static String label(LoadLevelType type, String customValue) {
         if (type == null) return null;
         return switch (type) {

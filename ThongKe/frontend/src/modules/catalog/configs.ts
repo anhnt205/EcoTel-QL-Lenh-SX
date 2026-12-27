@@ -599,7 +599,7 @@ export const BSNL_TYPES = ["Roda", "Ngày mưa", "Bổ túc", "SC, BD", "Khác",
 export type BsnlTypeLabel = (typeof BSNL_TYPES)[number];
 
 const bsnlNote: Record<BsnlTypeLabel, string> = {
-  Roda: "Chỉ tính cho chuyến có Mức tải = Roda (2/3). Mỗi chuyến như vậy = Tỷ lệ × Nhiên liệu tiêu hao theo ĐM.",
+  Roda: "Chỉ tính cho chuyến có Mức tải = Roda. Mỗi chuyến như vậy = Tỷ lệ × Nhiên liệu tiêu hao theo ĐM.",
   "Ngày mưa": "Chỉ tính cho chuyến được tích Ngày mưa. Mỗi chuyến như vậy = Tỷ lệ × Nhiên liệu tiêu hao theo ĐM.",
   "Bổ túc": "Chỉ tính cho chuyến được tích Xe bổ túc. Mỗi chuyến như vậy = Tỷ lệ × Nhiên liệu tiêu hao theo ĐM.",
   "SC, BD": "Tỷ lệ × Nhiên liệu tiêu hao theo ĐM, theo Chủng loại xe. Các dòng xét theo Thứ tự xét (số nhỏ trước), dòng thoả đầu tiên thắng; để trống Chủng loại xe = áp cho mọi xe. Không dòng nào thoả = 0.",

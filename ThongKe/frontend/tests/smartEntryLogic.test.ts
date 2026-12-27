@@ -41,16 +41,16 @@ describe("parseLoadStatus / truthy", () => {
     expect(parseLoadStatus("")).toEqual({ loadStatus: "Đủ tải", loadStatusNote: "" });
     expect(parseLoadStatus("Đủ tải")).toEqual({ loadStatus: "Đủ tải", loadStatusNote: "" });
     // 2026-12-03: Roda / 2/3T / "Roda (2/3)" cũ đều thành một lựa chọn Roda(2/3T); "2/3" trần vẫn là Khác
-    expect(parseLoadStatus("Roda (2/3)")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
-    expect(parseLoadStatus("roda")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
-    expect(parseLoadStatus("Roda(2/3T)")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
-    expect(parseLoadStatus("2/3T")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
-    expect(parseLoadStatus("2/3 t")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
+    expect(parseLoadStatus("Roda (2/3)")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
+    expect(parseLoadStatus("roda")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
+    expect(parseLoadStatus("Roda(2/3T)")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
+    expect(parseLoadStatus("2/3T")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
+    expect(parseLoadStatus("2/3 t")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
     expect(parseLoadStatus("2/3")).toEqual({ loadStatus: "Khác", loadStatusNote: "2/3" });
     // 2026-12-05 (chủ dự án: "cột roda nếu copy chữ r thì là roda nhé")
-    expect(parseLoadStatus("r")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
-    expect(parseLoadStatus(" R ")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
-    expect(parseLoadStatus("rd")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
+    expect(parseLoadStatus("r")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
+    expect(parseLoadStatus(" R ")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
+    expect(parseLoadStatus("rd")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
     expect(parseLoadStatus("d")).toEqual({ loadStatus: "Đủ tải", loadStatusNote: "" });
     expect(parseLoadStatus("Đ")).toEqual({ loadStatus: "Đủ tải", loadStatusNote: "" });
     expect(parseLoadStatus("Khác (1/2)")).toEqual({ loadStatus: "Khác", loadStatusNote: "1/2" });

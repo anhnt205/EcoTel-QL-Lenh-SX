@@ -156,7 +156,7 @@ export function optionsFor(kind: EditKind, lk: EditLookups): ComboboxOption[] {
     case "cargoType": return build(lk.cargoTypes);
     case "receivingPoint": return build(lk.receivingPoints);
     case "unloadingPoint": return build(lk.unloadingPoints);
-    case "loadLevel": return [{ value: "Đủ tải", label: "Đủ tải" }, { value: "Roda", label: "Roda (2/3T)" }];
+    case "loadLevel": return [{ value: "Đủ tải", label: "Đủ tải" }, { value: "Roda", label: "Roda" }];
     default: return [];
   }
 }

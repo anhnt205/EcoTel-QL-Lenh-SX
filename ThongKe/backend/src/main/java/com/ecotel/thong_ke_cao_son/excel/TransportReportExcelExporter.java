@@ -187,7 +187,7 @@ public class TransportReportExcelExporter {
             dd.add("Nơi nhận tải", COL_RECEIVING, catalogs.receivingPoints(), last, "Nhóm vỉa");
             dd.add("Nơi dỡ tải", COL_UNLOADING, catalogs.unloadingPoints(), last);
             dd.add("Chủng loại hàng", COL_CARGO, catalogs.cargoTypes(), last, "Nhóm hàng", "Phân loại");
-            dd.addFixed(COL_LOAD_LEVEL, new String[]{"Đủ tải", "Roda(2/3T)"}, last);
+            dd.addFixed(COL_LOAD_LEVEL, new String[]{"Đủ tải", "Roda"}, last);
             // 2026-12-09 (chủ dự án: "những cột do phần mềm suy luận thì bôi xám không cho chỉnh sửa, chọn danh mục thì danh mục liên quan nhảy theo")
             dd.lookupColumn(col("Nhân viên"), "Số thẻ lương", 1, COL_SALARY, last, derivedStyle);
             dd.lookupColumn(col("ĐVQL xe"), "Số xe", 2, COL_VEHICLE, last, derivedStyle);

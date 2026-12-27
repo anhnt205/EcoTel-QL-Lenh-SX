@@ -31,7 +31,7 @@ public final class ExcelImportSupport {
     private static final Map<String, String> SCREEN_LABEL = Map.ofEntries(
             Map.entry("Nơi nhận tải", "Nơi nhận tải (Vỉa/Kho)"),
             Map.entry("Loại hàng", "Chủng loại hàng"),
-            Map.entry("Mức tải", "Roda(2/3T); Khác"),
+            Map.entry("Mức tải", "Roda; Khác"),
             Map.entry("Số thẻ lương", "Thẻ lương"),
             Map.entry("Cung độ toàn tuyến (km)", "CĐ toàn tuyến (km)"),
             Map.entry("Cung độ dốc cục bộ (km)", "CĐ dốc cục bộ (km)"),
@@ -49,6 +49,9 @@ public final class ExcelImportSupport {
             ALIAS.put(key(screen), key(original));
             ORIGINAL_NAME.put(key(screen), original);
         });
+        // file tải xuống trước 2026-12-28 ghi tiêu đề cũ
+        ALIAS.put(key("Roda(2/3T); Khác"), key("Mức tải"));
+        ORIGINAL_NAME.put(key("Roda(2/3T); Khác"), "Mức tải");
     }
 
     /** Cột TỰ TÍNH của file tải xuống (tô xám): bộ nhập bỏ qua — giá trị công thức không phải dữ liệu người dùng nhập. */
@@ -364,7 +367,7 @@ public final class ExcelImportSupport {
             out.setCustomValue(m.group(1).replaceAll("\\s+", ""));
             return out;
         }
-        throw new IllegalArgumentException("Mức tải không hợp lệ: '" + raw + "' (chấp nhận 'Đủ tải', 'Roda(2/3T)', hoặc x/y ví dụ 1/2)");
+        throw new IllegalArgumentException("Mức tải không hợp lệ: '" + raw + "' (chấp nhận 'Đủ tải', 'Roda', hoặc x/y ví dụ 1/2)");
     }
 
     /** Kiểm đúng các ràng buộc như khi lưu từ form (@Valid ở controller không chạy khi gọi thẳng dịch vụ). */

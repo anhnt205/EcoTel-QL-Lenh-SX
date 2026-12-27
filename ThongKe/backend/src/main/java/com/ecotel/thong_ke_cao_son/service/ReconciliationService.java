@@ -814,10 +814,10 @@ public class ReconciliationService {
         return s.toLowerCase(java.util.Locale.ROOT);
     }
 
-    /** Chữ hiển thị mức tải: Đủ tải / Roda (2/3T) / Khác (x/y). */
+    /** Chữ hiển thị mức tải: Đủ tải / Roda / Khác (x/y). */
     static String rodaText(LoadLevel l) {
         if (l == null || l.getType() == null || l.getType() == LoadLevelType.FULL_LOAD) return "Đủ tải";
-        if (l.getType() == LoadLevelType.RODA_2_3) return l.getCustomValue() != null && !l.getCustomValue().isBlank() ? l.getCustomValue() : "Roda";
+        if (l.getType() == LoadLevelType.RODA_2_3) return "Roda";
         return l.getCustomValue() != null && !l.getCustomValue().isBlank() ? "Khác (" + l.getCustomValue() + ")" : "Khác";
     }
 

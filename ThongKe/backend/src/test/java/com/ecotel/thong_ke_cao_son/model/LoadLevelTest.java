@@ -19,9 +19,9 @@ class LoadLevelTest {
     @Test
     void nhanHienThi() {
         assertThat(LoadLevel.label(LoadLevelType.FULL_LOAD, null)).isEqualTo("Đủ tải");
-        assertThat(LoadLevel.label(LoadLevelType.RODA_2_3, null)).isEqualTo("Roda(2/3T)");
+        assertThat(LoadLevel.label(LoadLevelType.RODA_2_3, null)).isEqualTo("Roda");
         // dữ liệu cũ còn giá trị phụ "2/3T" vẫn ra cùng một nhãn
-        assertThat(LoadLevel.label(LoadLevelType.RODA_2_3, "2/3T")).isEqualTo("Roda(2/3T)");
+        assertThat(LoadLevel.label(LoadLevelType.RODA_2_3, "2/3T")).isEqualTo("Roda");
         assertThat(LoadLevel.label(LoadLevelType.OTHER, "1/3")).isEqualTo("1/3");
     }
 
@@ -36,5 +36,12 @@ class LoadLevelTest {
         // "2/3" trần vẫn là mức Khác (không phụ cấp Roda — QĐ-25 mục 2), không thuộc nhãn Roda
         assertThat(LoadLevel.parseRodaLabel("2/3")).isNull();
         assertThat(LoadLevel.parseRodaLabel("Đủ tải")).isNull();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("File Excel cũ có tiêu đề \"Roda(2/3T); Khác\" vẫn nhận là cột Mức tải")
+    void oldColumnHeaderStillRecognised() {
+        assertThat(com.ecotel.thong_ke_cao_son.excel.ExcelImportSupport.originalName("Roda(2/3T); Khác")).isEqualTo("Mức tải");
+        assertThat(com.ecotel.thong_ke_cao_son.excel.ExcelImportSupport.originalName("Roda; Khác")).isEqualTo("Mức tải");
     }
 }

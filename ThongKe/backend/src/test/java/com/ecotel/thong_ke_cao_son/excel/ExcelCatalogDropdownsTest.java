@@ -109,7 +109,7 @@ class ExcelCatalogDropdownsTest {
             assertEquals("'Chủng loại hàng'!$A$2:$A$3", lists.get(TransportReportExcelExporter.COL_CARGO));
             assertEquals("'Số xe'!$A$2:$A$3", lists.get(TransportReportExcelExporter.COL_VEHICLE));
             assertEquals("'Nơi nhận tải'!$A$2:$A$2", lists.get(TransportReportExcelExporter.COL_RECEIVING));
-            assertEquals("\"Đủ tải,Roda(2/3T)\"", lists.get(TransportReportExcelExporter.COL_LOAD_LEVEL)); // danh sách cố định
+            assertEquals("\"Đủ tải,Roda\"", lists.get(TransportReportExcelExporter.COL_LOAD_LEVEL)); // danh sách cố định
             assertEquals(17, lists.size()); // 9 ô chọn + khóa Mã chuyến + 7 cột tự tính khóa gõ
             // ô chọn phủ cả dòng trống phía dưới để nhập thêm
             assertEquals(1 + ExcelCatalogDropdowns.EXTRA_ROWS, data.getDataValidations().get(0).getRegions().getCellRangeAddress(0).getLastRow());

@@ -288,7 +288,7 @@ export const StandardTripReportPage: React.FC = () => {
       "Xe bổ túc": r.isTraineeVehicle ? "Có" : "Không",
       "Loại hàng": r.cargoType,
       "Số chuyến": r.tripCount,
-      "Roda(2/3T); Khác": r.loadStatus,
+      "Roda; Khác": r.loadStatus,
       "Thẻ lương": r.operatorBadgeNo ?? ""
     }));
 
@@ -453,7 +453,7 @@ export const StandardTripReportPage: React.FC = () => {
       // Vận tải / Khai thác đặt cạnh nhau (2026-11-30) — chỉ còn số liệu Vận tải
       { accessorKey: "cargoType", id: "cargoType", header: "Loại hàng", size: 120, cell: ({ getValue, row }) => <span title={row.original.cargoName}>{getValue<string>() || "-"}</span> },
       { accessorKey: "tripCount", id: "tripCount", header: "Số chuyến", size: 80, cell: ({ getValue }) => <span className="font-bold tabular-nums">{getValue<number>() ?? "-"}</span> },
-      { accessorKey: "loadStatus", id: "loadStatus", header: "Roda(2/3T); Khác", size: 110, cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span> },
+      { accessorKey: "loadStatus", id: "loadStatus", header: "Roda; Khác", size: 110, cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span> },
       { accessorKey: "operatorBadgeNo", id: "operatorBadgeNo", header: "Thẻ lương", size: 90, cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span> },
     ],
     [],

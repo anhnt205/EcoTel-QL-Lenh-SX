@@ -17,9 +17,9 @@ class TransportRodaColumnTest {
     void rodaOCotNangTaiChuyenSangMucTai() {
         ExcelImportSupport.Line l = TransportReportExcelImporter.rodaInLiftColumn(line("Roda", "Đủ tải"));
         assertThat(l.get("Nâng tải bình quân")).isEmpty();
-        assertThat(l.get("Mức tải")).isEqualTo("Roda(2/3T)");
+        assertThat(l.get("Mức tải")).isEqualTo("Roda");
         assertThat(l.number()).isEqualTo(24);
-        assertThat(TransportReportExcelImporter.rodaInLiftColumn(line(" roda ", "")).get("Mức tải")).isEqualTo("Roda(2/3T)");
+        assertThat(TransportReportExcelImporter.rodaInLiftColumn(line(" roda ", "")).get("Mức tải")).isEqualTo("Roda");
     }
 
     @Test
@@ -27,7 +27,7 @@ class TransportRodaColumnTest {
         ExcelImportSupport.Line l = TransportReportExcelImporter.rodaInLiftColumn(
                 new ExcelImportSupport.Line(24, Map.of("kl qua cân (tấn)", "Roda", "mức tải", "Roda(2/3T)")));
         assertThat(l.get("KL qua cân (tấn)")).isEmpty();
-        assertThat(l.get("Mức tải")).isEqualTo("Roda(2/3T)");
+        assertThat(l.get("Mức tải")).isEqualTo("Roda");
     }
 
     /** 2026-12-21: Số chuyến trống (request null) lưu thành 0 — chữ ký phải coi như nhau, không thì nạp lại file nào cũng thêm trùng. */

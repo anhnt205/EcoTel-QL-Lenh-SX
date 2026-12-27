@@ -280,7 +280,7 @@ export const MiningBatchEntryModal: React.FC<MiningBatchEntryModalProps> = ({
               tripCount: r.tripCount === "" ? "" : Number(r.tripCount),
               material: r.material,
               loadStatus: /roda/i.test(r.loadStatus)
-                ? "Roda (2/3)"
+                ? "Roda"
                 : isOther
                   ? "Khác"
                   : "Đủ tải",
