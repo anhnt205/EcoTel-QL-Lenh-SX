@@ -11,12 +11,15 @@
 import { compareMachines, groupName as ckGroupName, lineOf } from "@/modules/deptentry/coKhiLogic";
 import type { SheetDataResult } from "../conveyor/conveyorService";
 import type { CellRec, SheetModel } from "./sheetModel";
+import { buildVtModel, vtLayout, vtRequest, vtSources, VT_ROW_SPECS, type VtSpec } from "./vtDynamic";
 import { EMPTY_SOURCES, NO_FILTERS, type Measure, type SheetSource, type SourceFilters, type SourcesConfig } from "./sheetSources";
 
 export type Device = NonNullable<SheetDataResult["devices"]>[number];
 export interface RowGroup {
   name: string;
   machines: string[];
+  /** thông tin kèm theo từng dòng (QTNL-VTn: tên xe → "Phân loại xe"), lưu cùng bản để mở lại đúng như lúc lưu */
+  info?: Record<string, string>;
 }
 interface Bind {
   col: number;
@@ -55,6 +58,8 @@ export interface RowDynSpec {
   order: RegExp[];
   sortMachines?: (a: string, b: string) => number;
   note: string;
+  /** biên bản nghiệm thu nhiên liệu TỪNG XE (QTNL-VTn): hàng theo xe có chuyến trong tháng, dựng bằng vtDynamic.ts thay cho nhóm máy */
+  vt?: VtSpec;
 }
 
 const NAME = 2;
@@ -161,19 +166,21 @@ const CKCD: RowDynSpec = {
   note: "Máy theo danh mục Cơ khí cầu đường, nhóm như màn Nhập liệu Cơ khí. Giờ Gạt bãi thải / mở đường / nền / duy tu / di chuyển, hệ số loại và tiêu thụ lấy từ Nhập liệu Cơ khí; định mức điền sẵn theo dòng máy. Ô không có công thức gõ tay.",
 };
 
-export const ROW_DYN_SPECS: Record<string, RowDynSpec> = { "NTNL-CTR-STTT": STTT, "NTNL-CT-KHOAN": KHOAN, "NTNL-CKCD": CKCD };
+export const ROW_DYN_SPECS: Record<string, RowDynSpec> = { "NTNL-CTR-STTT": STTT, "NTNL-CT-KHOAN": KHOAN, "NTNL-CKCD": CKCD, ...VT_ROW_SPECS };
 
 const filtersOf = (spec: RowDynSpec, b: Bind): SourceFilters => ({ ...NO_FILTERS, excavatorUnits: [spec.unit], ...b.filters });
 
 /** Yêu cầu gửi máy chủ: mỗi chỉ tiêu một nguồn tách theo đơn vị × máy. */
 export function rowDynRequest(spec: RowDynSpec) {
+  if (spec.vt) return vtRequest(spec.vt);
   const seen = new Map<string, Bind>();
   for (const v of spec.variants) for (const b of v.binds) seen.set(b.id, b);
   return [...seen.values()].map((b) => ({ id: b.id, measure: b.measure, filters: filtersOf(spec, b), split: true }));
 }
 
 /** Nhóm máy từ danh mục của đơn vị (xếp nhóm theo thứ tự mẫu, máy theo số). */
-export function rowDynLayout(spec: RowDynSpec, devices: Device[]): RowGroup[] {
+export function rowDynLayout(spec: RowDynSpec, devices: Device[], data?: Parameters<typeof vtLayout>[1]): RowGroup[] {
+  if (spec.vt) return vtLayout(spec.vt, data);
   const by = new Map<string, Set<string>>();
   for (const d of devices) {
     if ((d.unit ?? "").trim() !== spec.unit || !d.code) continue;
@@ -214,6 +221,7 @@ export function rowPositions(spec: RowDynSpec, groups: RowGroup[]) {
 
 /** Tờ dựng từ mẫu Excel + bố cục nhóm máy. */
 export function buildRowDynModel(tpl: SheetModel, spec: RowDynSpec, groups: RowGroup[]): SheetModel {
+  if (spec.vt) return buildVtModel(tpl, spec.vt, groups);
   const byRow = new Map<number, CellRec[]>();
   for (const c of tpl.cells) (byRow.get(c[0]) ?? byRow.set(c[0], []).get(c[0])!).push(c);
   const { groups: pos, tail } = rowPositions(spec, groups);
@@ -291,6 +299,7 @@ export function buildRowDynModel(tpl: SheetModel, spec: RowDynSpec, groups: RowG
 
 /** Nguồn số của tờ: mỗi máy × chỉ tiêu một ô cả tháng (khoá "id|đơn vị|máy"), cộng hằng số định mức / hệ số điền sẵn. */
 export function rowDynSources(spec: RowDynSpec, groups: RowGroup[]): SourcesConfig {
+  if (spec.vt) return vtSources(spec.vt, groups);
   const items: SheetSource[] = [];
   const constant = (row: number, col: number, value: number): SheetSource => ({ id: `const-${row}-${col}`, row, col, value, measure: "trips", filters: NO_FILTERS });
   for (const p of rowPositions(spec, groups).groups) {
@@ -305,12 +314,18 @@ export function rowDynSources(spec: RowDynSpec, groups: RowGroup[]): SourcesConf
   return { ...EMPTY_SOURCES, dayCol: 1, items };
 }
 
+const cleanInfo = (raw: unknown): { info?: Record<string, string> } => {
+  if (!raw || typeof raw !== "object") return {};
+  const info = Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([, v]) => typeof v === "string") as [string, string][]);
+  return Object.keys(info).length ? { info } : {};
+};
+
 /** Bố cục đã lưu kèm bản (data.rowLayout) — đọc lại an toàn. */
 export function cleanRowLayout(raw: unknown): RowGroup[] | null {
   if (!Array.isArray(raw)) return null;
   const out = raw
     .filter((g): g is { name: unknown; machines: unknown } => !!g && typeof g === "object")
-    .map((g) => ({ name: String(g.name ?? ""), machines: Array.isArray(g.machines) ? g.machines.map(String).filter(Boolean) : [] }))
+    .map((g) => ({ name: String(g.name ?? ""), machines: Array.isArray(g.machines) ? g.machines.map(String).filter(Boolean) : [], ...cleanInfo((g as { info?: unknown }).info) }))
     .filter((g) => g.name && g.machines.length);
   return out.length ? out : null;
 }

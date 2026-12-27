@@ -71,6 +71,8 @@ export interface SheetDataResult {
   machineCatalog?: Record<string, string[]> | null;
   /** thiết bị nhóm MÁY của các đơn vị đã hỏi (catalogUnits) — biểu nghiệm thu nhiên liệu dựng hàng theo danh mục */
   devices?: { code: string; unit: string; machineType?: string | null; excavatorType?: string | null }[] | null;
+  /** "Phân loại xe" của từng xe, khoá "PXVT1|CAT-106" → "CAT773E_C" — chỉ có khi có nguồn tách theo xe (splitBy "vehicle", biên bản nghiệm thu nhiên liệu QTNL-VTn) */
+  vehicleClasses?: Record<string, string> | null;
 }
 
 export interface SourceOptions {
@@ -154,7 +156,7 @@ export const conveyorService = {
     return unwrap<PivotRow[]>(await api.get(`${BASE}/san-luong/rows`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}` } })) ?? [];
   },
   /** Số liệu tự động cho báo cáo bảng tính: mỗi nguồn = chỉ tiêu × bộ lọc, cộng theo ngày trong tháng (máy chủ chỉ ĐỌC) */
-  sheetData: async (year: number, month: number, sources: { id: string; measure: string; filters: unknown; split?: boolean }[], catalogUnits?: string[]): Promise<SheetDataResult> => {
+  sheetData: async (year: number, month: number, sources: { id: string; measure: string; filters: unknown; split?: boolean; splitBy?: "vehicle" }[], catalogUnits?: string[]): Promise<SheetDataResult> => {
     const last = new Date(year, month, 0).getDate();
     const mm = String(month).padStart(2, "0");
     return unwrap<SheetDataResult>(

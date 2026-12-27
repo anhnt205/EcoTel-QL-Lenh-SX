@@ -1,67 +1,119 @@
 import { describe, expect, it } from "vitest";
 import vt1 from "../src/modules/report/sheet/models/NLTH-QTNL-VT1.json";
+import vt4 from "../src/modules/report/sheet/models/NLTH-QTNL-VT4.json";
+import vt5 from "../src/modules/report/sheet/models/NLTH-QTNL-VT5.json";
 import vt6 from "../src/modules/report/sheet/models/NLTH-QTNL-VT6.json";
+import vt9 from "../src/modules/report/sheet/models/NLTH-QTNL-VT9.json";
+import { buildRowDynModel, cleanRowLayout, ROW_DYN_SPECS, rowDynLayout, rowDynRequest, rowDynSources } from "../src/modules/report/sheet/rowDynamic";
 import { evaluator, prepare, type SheetModel } from "../src/modules/report/sheet/sheetModel";
 import { boundCells, cleanSources, defaultSourcesFor } from "../src/modules/report/sheet/sheetSources";
-import { VT_ROWS, VT_TOTAL_ROW } from "../src/modules/report/sheet/vtRows";
+import { VT_LIST_ID } from "../src/modules/report/sheet/vtDynamic";
 
 const EMPTY_MODEL: SheetModel = { rows: 30, cols: 60, dataStart: 10, widths: [], heights: {}, hiddenCols: [], hiddenRows: [], merges: [], styles: [], cells: [] };
 
-describe("biểu QTNL-VTn: số trắc địa theo từng xe", () => {
-  it("mỗi hàng xe khai đất / than theo SỐ TRẮC ĐỊA, ca xe, NLĐM hiện hành, nhiên liệu thực tế; lọc đúng PXVT và tên xe", () => {
-    const cfg = defaultSourcesFor("NLTH-QTNL-VT1");
-    const byId = (id: string) => cfg.items.find((s) => s.id === id)!;
-    expect(byId("VT1-10-dat-m3")).toMatchObject({ row: 10, col: 6, measure: "surveyM3" });
-    expect(byId("VT1-10-dat-m3").filters).toMatchObject({ units: ["PXVT1"], vehicles: ["CAT-103"], classes: ["Đất"] });
-    expect(byId("VT1-10-than-t")).toMatchObject({ col: 9, measure: "surveyTon" });
-    expect(byId("VT1-10-than-tkm")).toMatchObject({ col: 10, measure: "surveyTkm" });
-    expect(byId("VT1-10-ca")).toMatchObject({ col: 26, measure: "reports" });
-    expect(byId("VT1-10-nldm")).toMatchObject({ col: 29, measure: "fuelCurrentNorm" });
-    expect(byId("VT1-10-nlsd")).toMatchObject({ col: 34, measure: "fuelUsed" });
+/** Nguồn tách theo xe trả về như máy chủ: khoá "id|PXVT1|tên xe" → số cả tháng đặt ở ngày 1. */
+const vtValues = (unit: string, per: Record<string, Record<string, number>>) => {
+  const out: Record<string, Record<string, number>> = {};
+  for (const [veh, ms] of Object.entries(per)) for (const [id, v] of Object.entries(ms)) out[`${id}|${unit}|${veh}`] = { "1": v };
+  return out;
+};
+
+describe("biên bản nghiệm thu nhiên liệu từng xe QTNL-VTn (dựng theo QTNL.xlsx, hàng tự sinh theo xe có chuyến)", () => {
+  const spec = ROW_DYN_SPECS["NLTH-QTNL-VT1"];
+  const tpl = vt1 as unknown as SheetModel;
+
+  it("danh sách xe lấy từ nguồn xe có chuyến của đơn vị, xếp theo chữ như hàm SORT của Excel, kèm Phân loại xe", () => {
+    const values = { ...vtValues("PXVT1", { "CAT-94": { [VT_LIST_ID]: 3 }, "CAT-931": { [VT_LIST_ID]: 1 }, "CAT-945": { [VT_LIST_ID]: 2 }, "CAT-106": { [VT_LIST_ID]: 4 } }), ...vtValues("PXVT4", { "HD-1": { [VT_LIST_ID]: 9 } }) };
+    const g = rowDynLayout(spec, [], { values, vehicleClasses: { "PXVT1|CAT-106": "CAT773E_C" } });
+    expect(g).toHaveLength(1);
+    expect(g[0].machines).toEqual(["CAT-106", "CAT-931", "CAT-94", "CAT-945"]); // "CAT-931" < "CAT-94" < "CAT-945": so từng ký tự
+    expect(g[0].info).toEqual({ "CAT-106": "CAT773E_C" });
+    expect(rowDynLayout(spec, [], { values: {} })).toEqual([]);
   });
 
-  it("số cả tháng cộng các ngày vào đúng hàng; cung độ, tổng Tkm, so sánh là công thức; hàng Cộng cộng các hàng xe", () => {
-    const cfg = defaultSourcesFor("NLTH-QTNL-VT1");
-    const bound = boundCells(vt1 as unknown as SheetModel, cfg, { "VT1-10-ca": { "1": 3, "2": 2 } }, 2026, 11);
-    expect(bound["10,26"]).toBe(5);
-    expect(bound["10,5"]).toBe("=IFERROR(G10/F10,0)");
-    expect(bound["10,11"]).toBe("=G10+J10");
-    expect(bound["10,37"]).toBe("=AH10-AJ10");
-    expect(bound[`${VT_TOTAL_ROW.VT1},6`]).toBe(`=SUM(F10:F${VT_TOTAL_ROW.VT1 - 1})`);
+  it("yêu cầu máy chủ: mọi nguồn tách theo xe, lọc đơn vị; số nghiệm thu = số trắc địa, đất / than riêng", () => {
+    const req = rowDynRequest(spec) as { id: string; measure: string; filters: { units: string[]; classes: string[] }; splitBy?: string }[];
+    expect(req.every((r) => r.splitBy === "vehicle" && r.filters.units[0] === "PXVT1")).toBe(true);
+    const by = (id: string) => req.find((r) => r.id === id)!;
+    expect(by(VT_LIST_ID).measure).toBe("trips");
+    expect(by("dat-m3")).toMatchObject({ measure: "surveyM3", filters: { classes: ["Đất"] } });
+    expect(by("than-tkm")).toMatchObject({ measure: "surveyTkm", filters: { classes: ["Than"] } });
+    expect(by("eb").measure).toBe("fuelQdSurvey");
+    expect(by("eg").measure).toBe("fuelCurSurvey");
+    expect(by("qd").measure).toBe("fuelQd");
+    expect(by("ei").measure).toBe("fuelInitial");
+    expect(by("nlsd").measure).toBe("fuelUsed");
+    expect(by("ca").measure).toBe("reports");
   });
 
-  it("đặt vào biểu: cung độ đất = Tkm ÷ m3, tổng Tkm = đất + than, NLĐM so với nhiên liệu thực tế, hàng Cộng", () => {
-    const m = vt1 as unknown as SheetModel;
-    const cfg = defaultSourcesFor("NLTH-QTNL-VT1");
-    const values = {
-      "VT1-10-dat-m3": { "1": 100 }, "VT1-10-dat-tkm": { "1": 500 }, "VT1-10-than-t": { "1": 40 }, "VT1-10-than-tkm": { "1": 200 },
-      "VT1-10-nldm": { "1": 90 }, "VT1-10-nlsd": { "1": 99 }, "VT1-11-dat-m3": { "1": 50 }, "VT1-11-dat-tkm": { "1": 100 },
-    };
-    const o = boundCells(m, cfg, values, 2026, 11);
-    const get = evaluator(prepare(m), o, 2026, 11);
-    expect(get(10, 5)).toBe(5);
-    expect(get(10, 8)).toBe(5);
-    expect(get(10, 11)).toBe(700);
-    expect(get(10, 21)).toBe(500); // TỔNG (U) = số nghiệm thu (G): Tkm đất
-    expect(get(10, 25)).toBe(700); // TỔNG Tkm (Y) = K
-    expect(get(10, 37)).toBe(9); // 99 - 90
-    expect(get(10, 38)).toBe(10);
-    expect(get(VT_TOTAL_ROW.VT1, 6)).toBe(150);
-    expect(get(VT_TOTAL_ROW.VT1, 5)).toBeCloseTo(600 / 150);
-  });
-
-  it("danh sách xe của mẫu: VT6 là xe Scania; mọi hàng đúng tên xe ở cột B của mẫu", () => {
-    const m = vt6 as unknown as SheetModel;
+  it("dựng hàng: mỗi xe một dòng, Cộng + ghi chú + khối ký dời xuống, công thức Cộng theo số xe", () => {
+    const g = [{ name: "Xe", machines: ["CAT-106", "CAT-107", "CAT-108"], info: { "CAT-106": "CAT773E_C" } }];
+    const m = buildRowDynModel(tpl, spec, g);
+    expect(m.rows).toBe(tpl.rows - (52 - 13));
     const get = evaluator(prepare(m), {}, 2026, 11);
-    for (const [row, name] of VT_ROWS.VT6) expect(String(get(row, 2)).trim()).toBe(name);
+    expect([get(10, 2), get(11, 2), get(12, 2)]).toEqual(["CAT-106", "CAT-107", "CAT-108"]);
+    expect([get(10, 1), get(12, 1)]).toEqual([1, 3]);
+    expect(get(10, 3)).toBe("CAT773E_C");
+    expect(get(10, 4)).toBe("CAT-106_VT1"); // D = số xe + "_" + VT (công thức của mẫu, đổi hàng)
+    expect(get(12, 4)).toBe("CAT-108_VT1");
+    expect(String(get(13, 1)).trim()).toBe("Cộng:");
+    expect(m.merges.some(([r1, c1, , c2]) => r1 === 13 && c1 === 1 && c2 === 4)).toBe(true);
+    expect(m.cells.some(([r, c, , k, v]) => r === 13 && c === 6 && k === "f" && v === "SUM(F10:F12)")).toBe(true);
+    // khối ký dời theo: mẫu ở hàng 55 (Người lập biểu) → 55 - 39
+    expect(String(get(55 - 39, 1)).trim()).toBe("Người lập biểu");
+    expect(m.hiddenCols).toEqual(expect.arrayContaining([12, 44, 45]));
   });
 
-  it("đọc lại cấu hình đã lưu giữ nguyên danh sách xe và công thức", () => {
-    const cfg = defaultSourcesFor("NLTH-QTNL-VT9");
-    const back = cleanSources(JSON.parse(JSON.stringify(cfg)));
-    expect(back.items).toHaveLength(cfg.items.length);
-    expect(back.items.find((s) => s.id === "VT9-10-dat-m3")?.filters.vehicles).toEqual(["HD-144"]);
-    expect(back.items.some((s) => s.formula === "IFERROR(G10/F10,0)")).toBe(true);
+  it("số đặt vào bảng: E = cung độ đất (TĐ.Tkm ÷ TĐ.tấn), AC = AD + dầu giải trình, Cộng cộng các xe, không hiện lỗi chia 0", () => {
+    const g = [{ name: "Xe", machines: ["CAT-106", "CAT-107"] }];
+    const m = buildRowDynModel(tpl, spec, g);
+    const cfg = rowDynSources(spec, g);
+    const values = vtValues("PXVT1", {
+      "CAT-106": { "dat-m3": 100, "dat-tkm": 500, "dat-tan": 200, "than-tan": 40, "than-tkm": 200, "ca": 33, qd: 1000, eb: 900, eg: 800, ei: 980, nlsd: 850 },
+      "CAT-107": { "dat-m3": 50, "dat-tkm": 100, "dat-tan": 100 }, // không có than, không có nhiên liệu
+    });
+    const o = boundCells(m, cfg, values, 2026, 11);
+    o["10,31"] = 25; // AE: dầu giải trình gõ tay
+    const get = evaluator(prepare(m), o, 2026, 11);
+    expect(get(10, 6)).toBe(100);
+    expect(get(10, 5)).toBe(2.5); // 500 ÷ 200 tấn (không phải ÷ m3 = 5)
+    expect(get(10, 8)).toBe(5); // cung độ than = 200 ÷ 40
+    expect(get(10, 11)).toBe(700); // tổng Tkm = đất + than
+    expect(get(10, 26)).toBe(33);
+    expect(get(10, 27)).toBe(1000);
+    expect(get(10, 28)).toBe(900);
+    expect(get(10, 30)).toBe(800);
+    expect(get(10, 29)).toBe(825); // AC = AD + AE
+    expect(get(10, 34)).toBe(850);
+    expect(get(10, 37)).toBe(25); // AK = AH − AJ = 850 − 825
+    expect(get(10, 40)).toBe(980);
+    expect(get(11, 11)).toBe(100);
+    expect(get(11, 5)).toBe(1);
+    expect(get(11, 8)).toBe(""); // không có than: ô trống như Excel
+    expect(get(12, 6)).toBe(150); // Cộng
+    expect(get(12, 11)).toBe(800);
+    expect(get(12, 34)).toBe(850);
+    expect(get(11, 38)).not.toBeUndefined();
+  });
+
+  it("bản lưu giữ bố cục xe và Phân loại xe để mở lại đúng như lúc lưu", () => {
+    const g = [{ name: "Xe", machines: ["CAT-106"], info: { "CAT-106": "CAT773E_C" } }];
+    expect(cleanRowLayout(JSON.parse(JSON.stringify(g)))).toEqual(g);
+    expect(cleanRowLayout([{ name: "Xe", machines: ["A"], info: { A: 1 } }])).toEqual([{ name: "Xe", machines: ["A"] }]);
+  });
+
+  it("mỗi sheet của QTNL.xlsx: dòng Cộng của mẫu đúng vị trí đã khai, đơn vị đúng, chưa có xe cố định trong mẫu mới", () => {
+    const models: [string, unknown, string][] = [["NLTH-QTNL-VT1", vt1, "PXVT1"], ["NLTH-QTNL-VT4", vt4, "PXVT4"], ["NLTH-QTNL-VT5", vt5, "PXVT5"], ["NLTH-QTNL-VT6", vt6, "PXVT6"], ["NLTH-QTNL-VT9", vt9, "PXVT9"]];
+    for (const [code, model, unit] of models) {
+      const s = ROW_DYN_SPECS[code];
+      expect(s.vt?.unit).toBe(unit);
+      const get = evaluator(prepare(model as SheetModel), {}, 2026, 11);
+      expect(String(get(s.vt!.totalRow, 1)).trim()).toBe("Cộng:");
+      const built = buildRowDynModel(model as SheetModel, s, [{ name: "Xe", machines: ["X-1", "X-2"] }]);
+      const g2 = evaluator(prepare(built), {}, 2026, 11);
+      expect(String(g2(12, 1)).trim()).toBe("Cộng:");
+      expect(g2(11, 2)).toBe("X-2");
+    }
   });
 });
 

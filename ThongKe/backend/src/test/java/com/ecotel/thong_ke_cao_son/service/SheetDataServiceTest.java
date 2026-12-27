@@ -245,4 +245,22 @@ class SheetDataServiceTest {
         assertEquals(List.of("Dat_SX"), o.products());
         assertEquals(Map.of("CTKT1", List.of("P9"), "CTKT2", List.of("E10"), "CTKT3", List.of("P11")), SheetDataService.machineCatalog(excavators));
     }
+
+    /** Biên bản nghiệm thu nhiên liệu từng xe (2026-12-27): tách số theo xe, khoá "id|PXVT1|CAT-106"; bốn chỉ tiêu nhiên liệu nghiệm thu nằm sau các chỉ tiêu cũ. */
+    @Test
+    void tachSoTheoXeVaChiTieuNhienLieuNghiemThu() {
+        BigDecimal[] a = new BigDecimal[SheetDataService.MEASURES.size()];
+        a[SheetDataService.MEASURES.indexOf("fuelQdSurvey")] = new BigDecimal("100.5");
+        BigDecimal[] b = new BigDecimal[SheetDataService.MEASURES.size()];
+        b[SheetDataService.MEASURES.indexOf("fuelQdSurvey")] = new BigDecimal("40");
+        var x = new SheetDataService.Line(LocalDate.of(2026, 11, 2), "PXVT1", "Dat_SX", "Đất", null, null, null, null, "P1.", a, "CTKT1", null, null, "CAT-106", null);
+        var y = new SheetDataService.Line(LocalDate.of(2026, 11, 3), "PXVT1", "Dat_SX", "Đất", null, null, null, null, "P1.", b, "CTKT1", null, null, "CAT-107", null);
+        var f = new SheetDataService.Filters(List.of("PXVT1"), null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        var out = SheetDataService.aggregate(List.of(x, y), List.of(new SheetDataService.Source("eb", "fuelQdSurvey", f, null, "vehicle")));
+        assertEquals(0, new BigDecimal("140.5").compareTo(out.get("eb").values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)));
+        assertEquals(0, new BigDecimal("100.5").compareTo(out.get("eb|PXVT1|CAT-106").get(2)));
+        assertEquals(0, new BigDecimal("40").compareTo(out.get("eb|PXVT1|CAT-107").get(3)));
+        assertTrue(SheetDataService.MEASURES.indexOf("fuelQd") > SheetDataService.MEASURES.indexOf("ckFactor"));
+        assertEquals(List.of("fuelQd", "fuelQdSurvey", "fuelCurSurvey", "fuelInitial"), SheetDataService.TRIP_FUEL_MEASURES);
+    }
 }

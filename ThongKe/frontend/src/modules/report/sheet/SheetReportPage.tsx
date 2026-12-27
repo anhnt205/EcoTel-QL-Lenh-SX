@@ -113,7 +113,7 @@ export default function SheetReportPage({
     : rowDyn
       ? rowDynRequest(rowDyn)
       : ownSources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(ownSources, s) }));
-  const catalogUnits = rowDyn ? [rowDyn.unit] : undefined;
+  const catalogUnits = rowDyn && !rowDyn.vt ? [rowDyn.unit] : undefined;
   // Báo cáo quyết toán NL Khai thác (2026-12-23): thân biểu = các biểu đơn vị đã lưu của tháng (tongHop) — không lấy số trực tiếp từ kết quả tính
   const th = code === TONG_HOP_CODE;
   const sheetData = useQuery({
@@ -145,7 +145,7 @@ export default function SheetReportPage({
   const rowGroups: RowGroup[] = useMemo(() => {
     if (!rowDyn) return [];
     const kept = JSON.parse(snapLayoutJson !== "null" ? snapLayoutJson : savedLayoutJson) as RowGroup[] | null;
-    return live || !kept ? rowDynLayout(rowDyn, sheetData.data?.devices ?? []) : kept;
+    return live || !kept ? rowDynLayout(rowDyn, sheetData.data?.devices ?? [], sheetData.data) : kept;
   }, [rowDyn, live, snapLayoutJson, savedLayoutJson, sheetData.data]);
   const rowJson = JSON.stringify(rowGroups);
   const thSections: ThSection[] = useMemo(() => {
@@ -536,8 +536,8 @@ export default function SheetReportPage({
                 )}
                 {rowDyn && (
                   <div className="rounded border border-slate-200 bg-white p-2 text-xs text-slate-600" data-testid="row-dyn-note">
-                    {rowDyn.note} Danh mục có thêm / bớt máy thì bảng tự thêm / bớt dòng.
-                    {sheetData.isSuccess && live && rowGroups.length === 0 && <div className="text-amber-700">Chưa có máy nào trong danh mục của đơn vị.</div>}
+                    {rowDyn.note} {rowDyn.vt ? "Xe có thêm / bớt chuyến thì bảng tự thêm / bớt dòng." : "Danh mục có thêm / bớt máy thì bảng tự thêm / bớt dòng."}
+                    {sheetData.isSuccess && live && rowGroups.length === 0 && <div className="text-amber-700">{rowDyn.vt ? "Tháng này đơn vị chưa có xe nào có chuyến." : "Chưa có máy nào trong danh mục của đơn vị."}</div>}
                   </div>
                 )}
                 {th && (
@@ -566,7 +566,7 @@ export default function SheetReportPage({
                   loading={sheetData.isFetching && live}
                   fixed={fixed}
                   onReset={fixed && !isPa && !rowDyn ? () => changeSources(defaultSourcesFor(code)) : undefined}
-                  readOnly={isPa || !!rowDyn || th}
+                  readOnly={isPa || (!!rowDyn && !rowDyn.vt) || th}
                 />
                 {!live && editing && (
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">

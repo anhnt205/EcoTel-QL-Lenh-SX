@@ -1,0 +1,198 @@
+/**
+ * Biên bản nghiệm thu nhiên liệu TỪNG XE của các PXVT (QTNL-VT1/4/5/6/9) — dựng lại 2026-12-27 theo file QTNL.xlsx chủ dự án gửi:
+ *  - HÀNG tự sinh theo xe có chuyến trong tháng của đơn vị (file Excel: SORT(UNIQUE(FILTER(xe, PXVT = "VT1"))) — xếp theo chữ, CAT-94 đứng sau CAT-931);
+ *    xe thêm / bớt thì bảng tự thêm / bớt dòng, Cộng + khối ký dời xuống;
+ *  - Số nghiệm thu (E–K) = số trắc địa; số thống kê (L–R, cột ẩn); Ca xe = số phiếu vận tải;
+ *  - Nhiên liệu theo ĐÚNG cột của bảng "tinh toan": AA = ĐMNL xe (QĐ 1828, số thống kê, BP), AB = BP × TĐ.Tkm ÷ Tkm thống kê (EB), AD = NLĐM hiện hành × cùng tỉ lệ (EG),
+ *    AC = AD + AE (dầu giải trình gõ tay), AH = nhiên liệu thực tế trên phiếu vận tải, AN = ĐMNL ban đầu (EI: đất × 0,98);
+ *  - cung độ ĐẤT = TĐ.Tkm ÷ TĐ.tấn (không phải ÷ m3), tính qua cột ẩn AR / AS (tấn đất nghiệm thu / thống kê).
+ * Số cả tháng của từng xe lấy từ nguồn tách theo xe (splitBy "vehicle", khoá "id|PXVT1|CAT-106").
+ */
+import type { SheetDataResult } from "../conveyor/conveyorService";
+import type { RowDynSpec, RowGroup } from "./rowDynamic";
+import type { CellRec, SheetModel } from "./sheetModel";
+import { EMPTY_SOURCES, NO_FILTERS, type Measure, type SheetSource, type SourceFilters, type SourcesConfig } from "./sheetSources";
+
+export interface VtSpec {
+  /** mã đơn vị quản lý xe (PXVT1…) */
+  unit: string;
+  /** dòng xe mẫu (dòng đầu của phần xe) */
+  bodyFrom: number;
+  /** dòng "Cộng:" của mẫu */
+  totalRow: number;
+}
+
+/** nguồn dùng để biết xe nào có chuyến trong tháng */
+export const VT_LIST_ID = "vt-trips";
+
+const COL = { stt: 1, name: 2, cls: 3, cdDat: 5, m3: 6, tkm: 7, tan: 9, tkmThan: 10, sM3: 13, sTkm: 14, sTan: 16, sTkmThan: 17, ca: 26, qd: 27, eb: 28, ac: 29, eg: 30, ae: 31, af: 32, nlsd: 34, ei: 40, hTanDat: 44, hTanDatTk: 45, sCdDat: 12 };
+const HELPER_COLS = [COL.hTanDat, COL.hTanDatTk];
+
+const DAT = ["Đất"];
+const THAN = ["Than"];
+/** id nguồn, chỉ tiêu, bộ lọc phân loại, cột nhận số */
+const BINDS: { id: string; measure: Measure; classes?: string[]; col: number }[] = [
+  { id: "dat-m3", measure: "surveyM3", classes: DAT, col: COL.m3 },
+  { id: "dat-tkm", measure: "surveyTkm", classes: DAT, col: COL.tkm },
+  { id: "dat-tan", measure: "surveyTon", classes: DAT, col: COL.hTanDat },
+  { id: "than-tan", measure: "surveyTon", classes: THAN, col: COL.tan },
+  { id: "than-tkm", measure: "surveyTkm", classes: THAN, col: COL.tkmThan },
+  { id: "tk-dat-m3", measure: "totalM3", classes: DAT, col: COL.sM3 },
+  { id: "tk-dat-tkm", measure: "totalTkm", classes: DAT, col: COL.sTkm },
+  { id: "tk-dat-tan", measure: "totalTon", classes: DAT, col: COL.hTanDatTk },
+  { id: "tk-than-tan", measure: "totalTon", classes: THAN, col: COL.sTan },
+  { id: "tk-than-tkm", measure: "totalTkm", classes: THAN, col: COL.sTkmThan },
+  { id: "ca", measure: "reports", col: COL.ca },
+  { id: "qd", measure: "fuelQd", col: COL.qd },
+  { id: "eb", measure: "fuelQdSurvey", col: COL.eb },
+  { id: "eg", measure: "fuelCurSurvey", col: COL.eg },
+  { id: "nlsd", measure: "fuelUsed", col: COL.nlsd },
+  { id: "ei", measure: "fuelInitial", col: COL.ei },
+];
+
+const filtersOf = (spec: VtSpec, classes?: string[]): SourceFilters => ({ ...NO_FILTERS, units: [spec.unit], ...(classes ? { classes } : {}) });
+
+/** Yêu cầu gửi máy chủ: mỗi chỉ tiêu một nguồn tách theo xe của đơn vị (+ nguồn danh sách xe có chuyến). */
+export function vtRequest(spec: VtSpec) {
+  return [
+    { id: VT_LIST_ID, measure: "trips", filters: filtersOf(spec), splitBy: "vehicle" as const },
+    ...BINDS.map((b) => ({ id: b.id, measure: b.measure, filters: filtersOf(spec, b.classes), splitBy: "vehicle" as const })),
+  ];
+}
+
+/** Xếp theo chữ như hàm SORT của Excel (so từng ký tự: "CAT-94" đứng sau "CAT-931", trước "CAT-945"). */
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Xe có chuyến trong tháng của đơn vị (+ "Phân loại xe" của từng xe) — một khối "Xe". */
+export function vtLayout(spec: VtSpec, data?: Pick<SheetDataResult, "values" | "vehicleClasses"> | null): RowGroup[] {
+  const prefix = `${VT_LIST_ID}|${spec.unit}|`;
+  const names = Object.keys(data?.values ?? {})
+    .filter((k) => k.startsWith(prefix))
+    .map((k) => k.slice(prefix.length))
+    .filter(Boolean)
+    .sort(byText);
+  if (!names.length) return [];
+  const info: Record<string, string> = {};
+  for (const n of names) {
+    const cls = data?.vehicleClasses?.[`${spec.unit}|${n}`];
+    if (cls) info[n] = cls;
+  }
+  return [{ name: "Xe", machines: names, info }];
+}
+
+const vehiclesOf = (groups: RowGroup[]) => groups.flatMap((g) => g.machines);
+
+/** Đổi số hàng trong công thức: hàng `from` → `to`, các hàng khác theo `other` (ô có $ trước số hàng giữ nguyên). */
+function remap(formula: string, map: (row: number) => number): string {
+  return formula.replace(/(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(])/g, (_m, d1: string, col: string, d2: string, row: string) => `${d1}${col}${d2}${d2 ? row : map(Number(row))}`);
+}
+
+/** Công thức có phép chia thì bọc IFERROR (xe chưa có số: không hiện lỗi chia 0) — công thức đã có IF giữ nguyên. */
+const safeDiv = (f: string) => (f.includes("/") && !/\bIF/.test(f) ? `IFERROR(${f.replace(/^\+/, "")},"")` : f);
+
+/** Tờ dựng từ mẫu Excel + danh sách xe. */
+export function buildVtModel(tpl: SheetModel, spec: VtSpec, groups: RowGroup[], classes: Record<string, string> = {}): SheetModel {
+  const names = vehiclesOf(groups);
+  const count = Math.max(names.length, 1);
+  const newTotal = spec.bodyFrom + count;
+  const delta = newTotal - spec.totalRow;
+  const info = Object.assign({}, ...groups.map((g) => g.info ?? {}), classes) as Record<string, string>;
+  const cells: CellRec[] = [];
+  for (const c of tpl.cells) if (c[0] < spec.bodyFrom) cells.push(c);
+
+  const body = tpl.cells.filter((c) => c[0] === spec.bodyFrom);
+  names.concat(names.length ? [] : [""]).forEach((name, i) => {
+    const r = spec.bodyFrom + i;
+    for (const [, col, st, kind, val] of body) {
+      if (col === COL.stt) cells.push(name ? [r, col, st, "n", i + 1] : [r, col, st]);
+      else if (col === COL.name) cells.push(name ? [r, col, st, "t", name] : [r, col, st]);
+      else if (col === COL.cls) cells.push(name && info[name] ? [r, col, st, "t", info[name]] : [r, col, st]);
+      else if (kind === "f") cells.push([r, col, st, "f", safeDiv(remap(String(val), (x) => (x === spec.bodyFrom ? r : x)))]);
+      else cells.push(kind === "i" ? [r, col, st, "i"] : [r, col, st]);
+    }
+  });
+
+  // Cộng: SUM(X10:X50) → SUM(X<đầu>:X<cuối>); mọi hàng "Cộng" khác dời theo
+  const totalMap = (x: number) => (x === spec.totalRow ? newTotal : x);
+  for (const [, col, st, kind, val] of tpl.cells.filter((c) => c[0] === spec.totalRow)) {
+    if (kind === "f") {
+      const f = String(val).replace(/SUM\(([A-Z]+)\d+:([A-Z]+)\d+\)/g, (_m, a: string, b: string) => `SUM(${a}${spec.bodyFrom}:${b}${newTotal - 1})`);
+      cells.push([newTotal, col, st, "f", safeDiv(remap(f, totalMap))]);
+    } else cells.push(kind === undefined ? [newTotal, col, st] : [newTotal, col, st, kind, val]);
+  }
+  // phần dưới Cộng (ghi chú, khối ký): dời xuống
+  const shift = (r: number) => (r > spec.totalRow ? r + delta : r);
+  for (const [r, col, st, kind, val] of tpl.cells) {
+    if (r <= spec.totalRow) continue;
+    cells.push(kind === "f" ? [r + delta, col, st, "f", remap(String(val), shift)] : kind === undefined ? [r + delta, col, st] : [r + delta, col, st, kind, val]);
+  }
+  // cột phụ ẩn (tấn đất nghiệm thu / thống kê, để tính cung độ đất)
+  for (let i = 0; i < names.length; i++) for (const col of HELPER_COLS) cells.push([spec.bodyFrom + i, col, 0, "i"]);
+
+  const merges = tpl.merges
+    .filter(([r1, , r2]) => r2 < spec.bodyFrom || r1 >= spec.totalRow)
+    .map(([r1, c1, r2, c2]): [number, number, number, number] => [r1 >= spec.totalRow ? r1 + delta : r1, c1, r2 >= spec.totalRow ? r2 + delta : r2, c2]);
+  const heights: Record<string, number> = {};
+  for (const [k, h] of Object.entries(tpl.heights)) {
+    const r = Number(k);
+    if (r < spec.bodyFrom) heights[k] = h;
+    else if (r >= spec.totalRow) heights[String(r + delta)] = h;
+  }
+  const bodyH = tpl.heights[String(spec.bodyFrom)];
+  if (bodyH) for (let r = spec.bodyFrom; r < newTotal; r++) heights[String(r)] = bodyH;
+  const cols = Math.max(tpl.cols, ...HELPER_COLS);
+  return {
+    ...tpl,
+    rows: tpl.rows + delta,
+    cols,
+    widths: Array.from({ length: cols }, (_, i) => tpl.widths[i] ?? 10),
+    cells,
+    merges,
+    heights,
+    hiddenCols: [...new Set([...tpl.hiddenCols, ...HELPER_COLS])],
+    hiddenRows: tpl.hiddenRows.filter((r) => r < spec.bodyFrom || r > spec.totalRow).map(shift),
+  };
+}
+
+/** Nguồn số của tờ: mỗi xe × chỉ tiêu một ô cả tháng, cộng các công thức riêng của biểu. */
+export function vtSources(spec: VtSpec, groups: RowGroup[]): SourcesConfig {
+  const items: SheetSource[] = [];
+  vehiclesOf(groups).forEach((name, i) => {
+    const row = spec.bodyFrom + i;
+    for (const b of BINDS)
+      items.push({ id: `${b.id}|${spec.unit}|${name}`, row, col: b.col, measure: b.measure, filters: { ...filtersOf(spec, b.classes), vehicles: [name] } });
+    const calc = (col: number, formula: string) => items.push({ id: `vt-${row}-f${col}`, row, col, measure: "trips", filters: NO_FILTERS, formula });
+    calc(COL.cdDat, `IF(AR${row}=0,"",G${row}/AR${row})`); // cung độ đất = TĐ.Tkm ÷ TĐ.tấn
+    calc(COL.sCdDat, `IF(AS${row}=0,"",N${row}/AS${row})`);
+    calc(COL.ac, `AD${row}+AE${row}`); // NLĐM hiện hành = EG + dầu giải trình (AE gõ tay)
+    calc(COL.af, `AD${row}`); // NLĐM điều chỉnh (chưa có giải trình) = EE = EG × hệ số tháng (hệ số = 1)
+  });
+  return { ...EMPTY_SOURCES, dayCol: 1, items };
+}
+
+const NOTE =
+  "Xe theo số có chuyến trong tháng của đơn vị, xếp theo tên xe. Số nghiệm thu (E–K) = số trắc địa; TỔNG NLĐM = ĐMNL × (TĐ.Tkm ÷ Tkm thống kê) từng chuyến; NLĐM hiện hành = NLĐM nghiệm thu + dầu giải trình (AE, gõ tay); Nhiên liệu sử dụng = số lít trên phiếu vận tải.";
+
+const specFor = (unit: string, totalRow: number): RowDynSpec => ({
+  unit,
+  vt: { unit, bodyFrom: 10, totalRow },
+  totalRow,
+  bodyFrom: 10,
+  tailFrom: totalRow + 1,
+  keepText: [],
+  hiddenCols: [],
+  inputCols: [],
+  variants: [],
+  groupOf: () => "Xe",
+  order: [],
+  note: NOTE,
+});
+
+/** Các biểu QTNL (mã đầu báo cáo → thông số): vị trí dòng "Cộng:" của từng sheet trong file QTNL.xlsx. */
+export const VT_ROW_SPECS: Record<string, RowDynSpec> = {
+  "NLTH-QTNL-VT1": specFor("PXVT1", 52),
+  "NLTH-QTNL-VT4": specFor("PXVT4", 53),
+  "NLTH-QTNL-VT5": specFor("PXVT5", 52),
+  "NLTH-QTNL-VT6": specFor("PXVT6", 52),
+  "NLTH-QTNL-VT9": specFor("PXVT9", 55),
+};

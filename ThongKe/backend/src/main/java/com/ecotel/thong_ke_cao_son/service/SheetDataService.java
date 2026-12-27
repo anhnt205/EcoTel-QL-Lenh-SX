@@ -65,8 +65,13 @@ public class SheetDataService {
     }
 
     /** split = true (PA 2026-12-23): ngoài tổng của nguồn còn trả thêm từng cặp đơn vị máy xúc × máy xúc có số, khoá "id|CTKT1|P17" (máy "P17." = "P17"). */
-    public record Source(String id, String measure, Filters filters, Boolean split) {
-        public Source(String id, String measure, Filters filters) { this(id, measure, filters, null); }
+    /**
+     * splitBy = "vehicle" (2026-12-27, biên bản nghiệm thu nhiên liệu từng xe QTNL-VTn): trả thêm từng xe, khoá "id|PXVT1|CAT-106" (đơn vị quản lý xe | tên xe) —
+     * để bảng tự sinh hàng theo xe có số trong tháng.
+     */
+    public record Source(String id, String measure, Filters filters, Boolean split, String splitBy) {
+        public Source(String id, String measure, Filters filters) { this(id, measure, filters, null, null); }
+        public Source(String id, String measure, Filters filters, Boolean split) { this(id, measure, filters, split, null); }
     }
 
     /** catalogUnits (2026-12-23, biểu nghiệm thu nhiên liệu STTT / Khoan / CKCĐ): trả kèm danh mục thiết bị nhóm MÁY của các đơn vị này (devices). */
@@ -83,13 +88,29 @@ public class SheetDataService {
     /** values: mã nguồn → (ngày trong tháng → số). Ngày không có chuyến thì không có mục. */
     /** machineCatalog: mã đơn vị quản lý → máy xúc trong danh mục (mã bỏ dấu chấm cuối) — chỉ có khi có nguồn tách theo đơn vị × máy (PA, bùn moong) */
     /** devices: thiết bị nhóm MÁY của các đơn vị trong Request.catalogUnits (null khi không hỏi). */
+    /** vehicleClasses (2026-12-27, QTNL-VTn): "Phân loại xe" của từng xe, khoá "PXVT1|CAT-106" → "CAT773E_C" (chủng loại xe + nhóm hạng xe tại cuối khoảng ngày) — chỉ có khi có nguồn tách theo xe. */
     public record Response(Map<String, Map<Integer, BigDecimal>> values, Options options, Map<String, String> unitNames, Map<String, List<String>> machineCatalog,
-                           List<Device> devices) {
-        public Response(Map<String, Map<Integer, BigDecimal>> values, Options options) { this(values, options, null, null, null); }
+                           List<Device> devices, Map<String, String> vehicleClasses) {
+        public Response(Map<String, Map<Integer, BigDecimal>> values, Options options) { this(values, options, null, null, null, null); }
         public Response(Map<String, Map<Integer, BigDecimal>> values, Options options, Map<String, String> unitNames, Map<String, List<String>> machineCatalog) {
-            this(values, options, unitNames, machineCatalog, null);
+            this(values, options, unitNames, machineCatalog, null, null);
+        }
+        public Response(Map<String, Map<Integer, BigDecimal>> values, Options options, Map<String, String> unitNames, Map<String, List<String>> machineCatalog,
+                        List<Device> devices) {
+            this(values, options, unitNames, machineCatalog, devices, null);
         }
     }
+
+    /** Phân loại xe = mã chủng loại xe + "_" + mã nhóm hạng xe (hạng theo kỳ hiệu lực tại :to) — cùng khoá "Chủng loại xe + Nhóm hạng xe" của Thống kê sản lượng. */
+    static final String VEHICLE_CLASS_SQL = """
+            SELECT d.name AS vehicle, dep.code AS unit, trim(vt.code) || '_' || COALESCE(trim(vrg.code), '') AS cls
+            FROM devices d
+            JOIN departments dep ON dep.id = d.department_id
+            JOIN vehicle_types vt ON vt.id = d.vehicle_type_id AND trim(COALESCE(vt.code, '')) <> ''
+            LEFT JOIN vehicle_rank_periods vrp ON vrp.device_id = d.id AND :to BETWEEN vrp.effective_from AND vrp.effective_to
+            LEFT JOIN vehicle_ranks vr ON vr.id = COALESCE(vrp.vehicle_rank_id, d.vehicle_rank_id)
+            LEFT JOIN vehicle_rank_groups vrg ON vrg.id = vr.vehicle_rank_group_id
+            """;
 
     static final String DEVICES_SQL = """
             SELECT d.code AS code, dep.code AS unit, mt.name AS machine_type, et.name AS excavator_type
@@ -173,9 +194,18 @@ public class SheetDataService {
              *  ckHours    Cơ khí cầu đường: giờ theo nhóm việc ("classes" = baiThai / coiCap / xuc / duyTu / diChuyen);  ckFuel: NL tiêu thụ (lít)
              *  ckFactor   Cơ khí cầu đường: hệ số loại của máy (lớn nhất trong tháng, một giá trị / máy)
              */
-            "stTon", "drillMeters", "drillMove", "drillProduct", "drillFuel", "ckHours", "ckFuel", "ckFactor");
-    /** Số chỉ tiêu do truy vấn chuyến (SQL) trả, cột m0…m11. */
+            "stTon", "drillMeters", "drillMove", "drillProduct", "drillFuel", "ckHours", "ckFuel", "ckFactor",
+            /*
+             * Nhiên liệu theo số NGHIỆM THU (trắc địa), 2026-12-27 — các cột BP / EB / EG / EI của bảng tính "tinh toan", lấy từ truy vấn chuyến (cột m12…m15):
+             *  fuelQd          BP: ĐMNL xe (QĐ 1828) — số thống kê
+             *  fuelQdSurvey    EB: BP × ED, ED = TĐ.Tkm ÷ Tkm thống kê của chuyến (Tkm thống kê = 0 thì ED = 1)
+             *  fuelCurSurvey   EG: NLĐM hiện hành × ED  ("Tổng NLĐM hiện hành_Ngthu")
+             *  fuelInitial     EI: BP × (Đất 0,98 / Than 1) — "NLĐM số ban đầu" (hệ số 0,98 = dự kiến trắc địa của đất, như tiêu đề biểu)
+             */
+            "fuelQd", "fuelQdSurvey", "fuelCurSurvey", "fuelInitial");
+    /** Số chỉ tiêu do truy vấn chuyến (SQL) trả, cột m0…m11 (m12…m15: bốn chỉ tiêu nhiên liệu nghiệm thu ở cuối danh sách). */
     static final int TRIP_MEASURES = 12;
+    static final List<String> TRIP_FUEL_MEASURES = List.of("fuelQd", "fuelQdSurvey", "fuelCurSurvey", "fuelInitial");
 
     /** Số trong JSON (chuỗi số) → numeric, còn lại NULL. */
     private static String num(String key) {
@@ -235,7 +265,12 @@ public class SheetDataService {
                    t.unloading_point_id AS unloading_id, t.excavation_area_id AS area_id, t.cargo_type_id AS cargo_id, ex.code AS excavator, ed.code AS excavator_unit, ct.code AS cargo_code, rp.code AS loading_code, up.code AS unloading_code,
                    COALESCE(SUM(t.trip_count), 0) AS m0, SUM(pr.total_m3) AS m1, SUM(pr.total_ton) AS m2, SUM(pr.total_tkm) AS m3,
                    SUM(pr.survey_m3) AS m4, SUM(pr.survey_ton) AS m5, SUM(pr.survey_tkm) AS m6,
-                   SUM(pr.fuel_current_norm) AS m7, SUM(pr.fuel_base_consumption) AS m8, NULL::numeric AS m9, NULL::numeric AS m10, NULL::numeric AS m11, v.name AS vehicle, t.rainy_day AS rainy
+                   SUM(pr.fuel_current_norm) AS m7, SUM(pr.fuel_base_consumption) AS m8, NULL::numeric AS m9, NULL::numeric AS m10, NULL::numeric AS m11,
+                   SUM(pr.fuel_total_before_adjustment) AS m12,
+                   SUM(pr.fuel_total_before_adjustment * (CASE WHEN COALESCE(pr.total_tkm, 0) = 0 THEN 1 ELSE COALESCE(pr.survey_tkm, 0) / pr.total_tkm END)) AS m13,
+                   SUM(pr.fuel_current_norm * (CASE WHEN COALESCE(pr.total_tkm, 0) = 0 THEN 1 ELSE COALESCE(pr.survey_tkm, 0) / pr.total_tkm END)) AS m14,
+                   SUM(pr.fuel_total_before_adjustment * (CASE WHEN upper(left(btrim(COALESCE(pr.acceptance_product, '')), 1)) IN ('S', 'D') THEN 0.98 ELSE 1 END)) AS m15,
+                   v.name AS vehicle, t.rainy_day AS rainy
             FROM (SELECT DISTINCT ON (transport_trip_id) *
                   FROM production_results
                   WHERE production_date BETWEEN :from AND :to
@@ -342,7 +377,11 @@ public class SheetDataService {
             for (Line l : lines) {
                 if (l.sums()[idx] == null || !matches(s.filters(), l)) continue;
                 perDay.merge(l.date().getDayOfMonth(), l.sums()[idx], BigDecimal::add);
-                if (Boolean.TRUE.equals(s.split())) {
+                if ("vehicle".equals(s.splitBy())) {
+                    if (l.vehicle() == null || l.vehicle().isBlank()) continue;
+                    String key = s.id() + "|" + (l.unit() == null ? "" : l.unit()) + "|" + l.vehicle().trim();
+                    out.computeIfAbsent(key, k -> new TreeMap<>()).merge(l.date().getDayOfMonth(), l.sums()[idx], BigDecimal::add);
+                } else if (Boolean.TRUE.equals(s.split())) {
                     String key = s.id() + "|" + (l.excavatorUnit() == null ? "" : l.excavatorUnit()) + "|" + machineKey(l.excavator());
                     out.computeIfAbsent(key, k -> new TreeMap<>()).merge(l.date().getDayOfMonth(), l.sums()[idx], BigDecimal::add);
                 }
@@ -371,6 +410,7 @@ public class SheetDataService {
         List<Line> lines = jdbc.query(SQL, params, (rs, i) -> {
             BigDecimal[] sums = new BigDecimal[MEASURES.size()];
             for (int k = 0; k < TRIP_MEASURES; k++) sums[k] = rs.getBigDecimal("m" + k);
+            for (int k = 0; k < TRIP_FUEL_MEASURES.size(); k++) sums[MEASURES.indexOf(TRIP_FUEL_MEASURES.get(k))] = rs.getBigDecimal("m" + (TRIP_MEASURES + k));
             String product = rs.getString("product");
             return new Line(rs.getDate("day").toLocalDate(), rs.getString("unit"), product, ProductionPivotService.classLabel(product),
                     (Long) rs.getObject("loading_id"), (Long) rs.getObject("unloading_id"), (Long) rs.getObject("area_id"), (Long) rs.getObject("cargo_id"),
@@ -420,6 +460,12 @@ public class SheetDataService {
             for (var row : jdbc.queryForList("SELECT code, name FROM departments WHERE code IS NOT NULL", new MapSqlParameterSource()))
                 unitNames.put(String.valueOf(row.get("code")), row.get("name") == null ? "" : String.valueOf(row.get("name")).trim().replaceAll("\\s+", " "));
         }
-        return new Response(aggregate(all, sources), options, unitNames, machines, devices);
+        Map<String, String> vehicleClasses = null;
+        if (sources.stream().anyMatch(s -> "vehicle".equals(s.splitBy()))) {
+            vehicleClasses = new LinkedHashMap<>();
+            for (var row : jdbc.queryForList(VEHICLE_CLASS_SQL, params))
+                vehicleClasses.putIfAbsent(row.get("unit") + "|" + String.valueOf(row.get("vehicle")).trim(), String.valueOf(row.get("cls")));
+        }
+        return new Response(aggregate(all, sources), options, unitNames, machines, devices, vehicleClasses);
     }
 }
