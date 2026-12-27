@@ -275,6 +275,7 @@ const SPEC_B2_MX: CrossSpec = {
 /** Mẫu 03A-PXVT-KT — Báo cáo sản lượng ngày: nhóm = ca, dòng = số xe; cột = từng tuyến (chủng loại hàng, vỉa, tầng, máy xúc, nơi đổ, cung độ) × số chuyến, rồi Tổng đất / Tổng than. */
 const SPEC_03A: CrossSpec = {
   id: "KT-03A",
+  paper: "daily3a",
   formCode: "MẪU 03A-PXVT-KT",
   title: "BÁO CÁO SẢN LƯỢNG NGÀY",
   rowLabel: "Số xe",
@@ -321,6 +322,7 @@ const SPEC_03A: CrossSpec = {
         0,
       ),
       tag: "route",
+      attrs: [l.col, l.x?.loadingPoint, l.x?.loadFloor, l.x?.routeLiftM, l.x?.excavator, l.x?.unloadingPoint, l.x?.routeKm].map((v) => v ?? ""),
     }));
     return [
       ...routeCols,
@@ -332,7 +334,7 @@ const SPEC_03A: CrossSpec = {
       col("TỔNG THAN", "", "Tkm", isCoal, "surveyTkm", 0),
     ];
   },
-  footnote: "Mỗi cột tuyến là số chuyến trong ca của từng xe. Cộng cả ngày: số chuyến, M3 đất (tấn than) và Tkm của từng tuyến. Báo cáo lập theo ngày, gửi phòng Kế toán (Tổ thống kê) trước 13h00 hàng ngày.",
+  footnote: "Ghi chú: - Báo cáo sản lượng được lập theo ngày, gửi file excel về phòng Kế toán (Tổ thống kê) theo địa chỉ Email: doithongkecaoson@gmail.com trước 13h00 hàng ngày.",
   signers: ["Người lập biểu", "Quản đốc"],
 };
 

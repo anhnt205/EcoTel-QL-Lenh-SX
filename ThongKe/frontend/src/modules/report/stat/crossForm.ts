@@ -28,6 +28,8 @@ export interface CrossColumn {
   scale: number;
   /** nhãn riêng của cột (vd "route" — cột tuyến của 03A) để dòng cộng cuối biểu chọn cột */
   tag?: string;
+  /** cột tuyến của 03A: giá trị từng thuộc tính (chủng loại hàng, vỉa, tầng, nâng tải, máy xúc, nơi đổ, cung độ) — mỗi giá trị một hàng tiêu đề */
+  attrs?: string[];
 }
 
 /** Dòng chèn "trong đó" ngay dưới một dòng / nhóm / mục: cộng các dòng đã gom thoả pick. */
@@ -40,6 +42,8 @@ export interface CrossNote {
 
 export interface CrossSpec {
   id: string;
+  /** bố cục riêng đúng tờ mẫu giấy (pxvt03.ts) thay cho bảng chéo chung */
+  paper?: "daily3a";
   /** chữ ở góc phải trên, vd "MẪU 02A-CTKT-KT" */
   formCode: string;
   title: string;
@@ -226,7 +230,7 @@ export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = fals
   // chủng loại hàng HIỂN THỊ theo mã (chủ dự án 2026-12-23: "user quen dùng mã") — phân loại chuyến vẫn theo tên như cũ
   const code = (v: string) => cargoCodes[v.trim()] || v;
   const columns = spec.columns(distinctCols(lines), lines).map((c) =>
-    spec.colDim === "cargoType" ? { ...c, h1: code(c.h1), h2: code(c.h2), h3: code(c.h3) } : c,
+    spec.colDim === "cargoType" ? { ...c, h1: code(c.h1), h2: code(c.h2), h3: code(c.h3), ...(c.attrs ? { attrs: [code(c.attrs[0]), ...c.attrs.slice(1)] } : {}) } : c,
   );
   const cellsOf = (sub: CrossLine[]) => columns.map((c) => sumCell(sub, c));
   const rows: CrossRow[] = [];

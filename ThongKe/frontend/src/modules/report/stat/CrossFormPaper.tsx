@@ -10,6 +10,7 @@ import { usePivotFields } from "../conveyor/pivotFields";
 import { DYNAMIC_HIDDEN_DIMS } from "../conveyor/dynamicLogic";
 import { buildCross, crossDims, CROSS_SPECS, EXCAVATOR_SUMMARY_HEAD, excavatorSummary, fmtCross, headerRows, toLines, type CrossRow, type CrossTable, type ExcavatorSummaryRow } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
+import { Daily3aHeading, Daily3aTable, daily3aTitle, exportDaily3a } from "./Pxvt03Table";
 import type { Worksheet } from "exceljs";
 import { applyBodyFonts, MODERATE_MARGINS, writeExcelHeading } from "@/lib/paperHeading";
 import { FormHeading } from "@/components/common/PaperHeading";
@@ -198,6 +199,8 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
   const heads = useMemo(() => headerRows(table.columns), [table.columns]);
 
   const unitText = unit || "Tất cả";
+  const is3a = spec.paper === "daily3a";
+  const title3a = daily3aTitle(effDay, month, year, shift);
   const period = spec.daily && effDay ? `Ngày ${pad(Number(effDay))} tháng ${pad(month)} năm ${year}` : `THÁNG ${pad(month)} NĂM ${year}`;
   const periodLine = shift ? `${period} — Ca ${shift}` : period;
   const lastDay = new Date(year, month, 0).getDate();
@@ -216,6 +219,25 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
   }, []);
   const tooWide = boxW > 0 && width > boxW - 32;
   const zoom = fit && tooWide ? Math.max(0.3, (boxW - 32) / width) : 1;
+
+  const summaryBlock = summary.length > 0 && (
+            <table className="mt-4 border-collapse">
+              <thead>
+                <tr>
+                  <th className={`${TD} text-[14pt] min-w-[170px] bg-[#dbe5f1] text-left`}>Tổng hợp theo máy xúc</th>
+                  {EXCAVATOR_SUMMARY_HEAD.map((h) => <th key={h} className={`${TD} text-[14pt] min-w-[90px] bg-[#dbe5f1] text-center`}>{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {summary.map((s) => (
+                  <tr key={s.label} className={s.total ? "bg-amber-50 font-bold" : ""}>
+                    <td className={TD}>{s.label}</td>
+                    {s.cells.map((v, j) => <td key={j} className={`${TD} text-right tabular-nums`}>{fmtCross(v, SUMMARY_SCALE[j])}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          );
 
   return (
     <div>
@@ -264,7 +286,11 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
           variant="outline"
           className={tooWide ? "" : "ml-auto"}
           disabled={!table.rows.length}
-          onClick={() => void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`, spec.formCode, summary, spec.preamble)}
+          onClick={() => {
+            const file = `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`;
+            if (is3a) void exportDaily3a(table, { unit: unitText, formCode: spec.formCode, title: title3a }, spec.footnote ?? "", spec.signers, summary, `${spec.id}_${unit || "tat-ca"}_${pad(Number(effDay))}-${pad(month)}-${year}.xlsx`);
+            else void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, file, spec.formCode, summary, spec.preamble);
+          }}
         >
           <Download className="h-4 w-4" /> Tải xuống (Excel)
         </Button>
@@ -272,12 +298,15 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
       </div>
       <div ref={boxRef} className="overflow-x-auto bg-slate-100 p-4">
         <div ref={paperRef} className="mx-auto border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ width, zoom, fontFamily: "'Times New Roman', serif" }}>
-          <FormHeading unit={unitText} formCode={spec.formCode} title={spec.title} period={periodLine} />
+          {is3a ? <Daily3aHeading unit={unitText} formCode={spec.formCode} title={title3a} />
+            : <FormHeading unit={unitText} formCode={spec.formCode} title={spec.title} period={periodLine} />}
           {spec.preamble && <p className="mb-2 italic">* {spec.preamble}</p>}
           {rows.isLoading || (waitDay && days.isLoading) ? (
             <div className="py-10 text-center text-slate-500">Đang tải…</div>
           ) : rows.isError ? (
             <div className="py-10 text-center text-red-600">Không tải được số liệu (có thể tài khoản chưa có quyền xem Báo cáo).</div>
+          ) : is3a ? (
+            <Daily3aTable table={table} empty={waitDay ? "Tháng này chưa có ngày nào có số liệu." : "Không có số liệu trong kỳ / bộ lọc này."} />
           ) : (
             <table className="w-full border-collapse">
               <thead>
@@ -306,26 +335,10 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
             </table>
           )}
           {table.truncated && <div className="mt-2 text-red-600">Bảng quá lớn, đã cắt bớt — hãy chọn đơn vị / ngày cụ thể.</div>}
-          {summary.length > 0 && (
-            <table className="mt-4 border-collapse">
-              <thead>
-                <tr>
-                  <th className={`${TD} text-[14pt] min-w-[170px] bg-[#dbe5f1] text-left`}>Tổng hợp theo máy xúc</th>
-                  {EXCAVATOR_SUMMARY_HEAD.map((h) => <th key={h} className={`${TD} text-[14pt] min-w-[90px] bg-[#dbe5f1] text-center`}>{h}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {summary.map((s) => (
-                  <tr key={s.label} className={s.total ? "bg-amber-50 font-bold" : ""}>
-                    <td className={TD}>{s.label}</td>
-                    {s.cells.map((v, j) => <td key={j} className={`${TD} text-right tabular-nums`}>{fmtCross(v, SUMMARY_SCALE[j])}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {spec.footnote && <div className="mt-2 italic">{spec.footnote}</div>}
+          {!is3a && summaryBlock}
+          {spec.footnote && <div className={`mt-2 ${is3a ? "" : "italic"}`}>{spec.footnote}</div>}
           <Signers names={spec.signers} />
+          {is3a && summaryBlock}
         </div>
       </div>
     </div>
