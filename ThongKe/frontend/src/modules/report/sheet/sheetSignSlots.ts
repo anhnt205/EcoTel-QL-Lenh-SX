@@ -20,6 +20,8 @@ export interface SheetSlot {
   nameRow: number;
   col: number;
   name: string;
+  /** hàng cuối của khối chức danh — khoảng từ đây tới hàng tên là chỗ đóng chữ ký */
+  titleEnd: number;
 }
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -76,6 +78,7 @@ export function findSignSlots(cells: FootCell[]): SheetSlot[] {
         nameRow: name?.row ?? (usual && usual > block.last ? usual : block.last + NAME_DEFAULT),
         col: name?.col ?? block.col,
         name: name ? squash(name.text) : "",
+        titleEnd: block.last,
       };
     })
     .sort((a, b) => a.col - b.col);

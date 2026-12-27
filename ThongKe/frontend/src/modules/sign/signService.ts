@@ -32,6 +32,10 @@ export interface SignRequest {
   createdAt: string;
   completedAt: string | null;
   createdByMe: boolean;
+  /** ký theo thứ tự */
+  sequential: boolean;
+  /** tới lượt tôi ký */
+  myTurn: boolean;
   tasks: SignTask[];
 }
 
@@ -43,7 +47,7 @@ export interface SignDetail {
 
 export const signService = {
   people: async (keyword: string) => unwrap<Person[]>(await api.get(`${BASE}/people`, { params: { keyword } })),
-  create: async (body: { title: string; html: string; signers: { userId: number; title: string }[] }) => unwrap<SignRequest>(await api.post(BASE, body)),
+  create: async (body: { title: string; html: string; signers: { userId: number; title: string }[]; sequential: boolean }) => unwrap<SignRequest>(await api.post(BASE, body)),
   inbox: async () => unwrap<SignRequest[]>(await api.get(`${BASE}/inbox`)),
   sent: async () => unwrap<SignRequest[]>(await api.get(`${BASE}/sent`)),
   detail: async (id: number) => unwrap<SignDetail>(await api.get(`${BASE}/${id}`)),

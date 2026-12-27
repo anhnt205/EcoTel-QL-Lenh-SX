@@ -8,21 +8,24 @@ interface Props {
     currentKey: string;
     onClear: () => void;
     onUpload: (file: File, type: 'avatar' | 'signature') => void;
+    /** Ảnh có sẵn để hiện (data URL) — ưu tiên hơn ảnh trong kho theo currentKey */
+    previewSrc?: string | null;
 }
 
-const ImageUploadBox = ({ type, currentKey, onClear, onUpload }: Props) => {
+const ImageUploadBox = ({ type, currentKey, onClear, onUpload, previewSrc }: Props) => {
+    const hasImage = !!(previewSrc || currentKey);
     const { data: signedUrl } = useQuery({
         queryKey: ['signedUrl', currentKey],
         queryFn: async () => {
             const res = await api.get(`/uploads/get?key=${currentKey}`);
             return res.data.data as string;
         },
-        enabled: !!currentKey, // chỉ fetch khi có key
+        enabled: !!currentKey && !previewSrc, // chỉ fetch khi có key
     });
 
     return (
         <Box sx={{ position: 'relative', width: 200, height: 200 }}>
-            {currentKey && (
+            {hasImage && (
                 <IconButton
                     onClick={onClear}
                     sx={{ position: 'absolute', top: 0, right: 0, zIndex: 1000 }}
@@ -41,12 +44,12 @@ const ImageUploadBox = ({ type, currentKey, onClear, onUpload }: Props) => {
                     justifyContent: 'center',
                 }}
             >
-                {!currentKey && (
+                {!hasImage && (
                     <Typography>Thêm {type === 'avatar' ? 'ảnh' : 'chữ ký'}</Typography>
                 )}
                 <img
-                    src={currentKey ? signedUrl ?? '/image/loading.gif' : '/image/camera.png'}
-                    width={currentKey ? 200 : 30}
+                    src={previewSrc || (currentKey ? signedUrl ?? '/image/loading.gif' : '/image/camera.png')}
+                    width={hasImage ? 200 : 30}
                     alt={type}
                 />
                 <input

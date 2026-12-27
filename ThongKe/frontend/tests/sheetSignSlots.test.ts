@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import SheetGrid from "../src/modules/report/sheet/SheetGrid";
 import { findSignSlots, isSignTitle } from "../src/modules/report/sheet/sheetSignSlots";
+import { signatureStyle } from "../src/modules/sign/signDoc";
 
 const dir = resolve(__dirname, "../src/modules/report/sheet/models");
 const slotsOf = (file: string) => {
@@ -37,6 +38,17 @@ describe("chỗ ký có sẵn trong tờ mẫu", () => {
 
   it("\"Phó Phòng\" thuộc khối thẳng cột ngay trên, không thuộc khối bên cạnh", () => {
     expect(slotsOf("NTNL-CTR-KT2.json").map((s) => s.title)).toEqual(["Quản đốc", "Phòng KT / Phó Phòng", "Phòng CV", "Phòng Vật Tư"]);
+  });
+
+  it("chữ ký co theo cỡ chữ của tờ và không cao quá khoảng trống giữa chức danh với tên", () => {
+    const model = JSON.parse(readFileSync(resolve(dir, "NTNL-CTR-STTT.json"), "utf8"));
+    const html = renderToStaticMarkup(createElement(SheetGrid, { model, overrides: {}, year: 2026, month: 12, readOnly: true }));
+    const rooms = [...html.matchAll(/data-sign-room="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(rooms).toHaveLength(4);
+    for (const room of rooms) expect(room).toBeGreaterThanOrEqual(40);
+    expect(signatureStyle(true, rooms[0])).toContain(`height:min(3.6em,${rooms[0]}px)`);
+    expect(signatureStyle(true, 10)).toContain("min(3.6em,28px)");
+    expect(signatureStyle(false)).toContain("height:3.6em;max-width:12em");
   });
 
   it("mọi tờ mẫu có khối ký đều ra chỗ ký", () => {

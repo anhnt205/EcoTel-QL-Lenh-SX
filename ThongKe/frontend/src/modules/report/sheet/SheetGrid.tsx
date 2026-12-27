@@ -122,6 +122,10 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
     return none;
   }, [sign, box, rowsList, cols, layout, get]);
 
+  const rowPx = (r: number) => (model.heights[r] ? Math.round(model.heights[r] * 1.34) : 20);
+  // chỗ trống (px) giữa chức danh và tên — chữ ký co cho vừa khoảng này, không đè lên chức danh
+  const signRoom = (s: SheetSlot) => rowsList.reduce((sum, r) => (r > s.titleEnd && r < s.nameRow ? sum + rowPx(r) : sum), 0);
+
   const heading = useMemo(() => sheetHeadingNeed(model, overrides), [model, overrides]);
   const tableWidth = cols.reduce((s, c) => s + colPx(model.widths[c - 1] ?? 9), 0);
   // 2026-12-23 (chủ dự án: "sao to thế này", "bạn đồng bộ như tôi bảo chưa"): mọi tờ chung MỘT tỉ lệ xem theo khổ A4 ngang — chữ các tờ to bằng
@@ -180,7 +184,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
         </colgroup>
         <tbody>
           {rowsList.map((r) => (
-            <tr key={r} style={{ height: model.heights[r] ? Math.round(model.heights[r] * 1.34) : 20 }}>
+            <tr key={r} style={{ height: rowPx(r) }}>
               {cols.map((vc) => {
                 const i = r * 4096 + vc;
                 if (layout.covered.has(i)) return null;
@@ -218,7 +222,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
                 const column = cols.indexOf(vc);
                 const slot = slots.byName.get(i) ?? slots.empty.find((s) => s.nameRow === r && column <= s.col && s.col < column + (sp?.[1] ?? 1));
                 return (
-                  <td data-sign-slot={slot?.title} key={vc} rowSpan={sp?.[0]} colSpan={sp?.[1]} style={css} className={isInput && !readOnly && !active ? "cursor-text hover:bg-blue-50" : undefined} title={auto ? "Số tự động từ kết quả tính sản lượng — gõ để ghi đè" : undefined} onClick={() => !editing && startEdit(rr, c)} data-r={rr} data-c={c}>
+                  <td data-sign-slot={slot?.title} data-sign-room={slot ? signRoom(slot) : undefined} key={vc} rowSpan={sp?.[0]} colSpan={sp?.[1]} style={css} className={isInput && !readOnly && !active ? "cursor-text hover:bg-blue-50" : undefined} title={auto ? "Số tự động từ kết quả tính sản lượng — gõ để ghi đè" : undefined} onClick={() => !editing && startEdit(rr, c)} data-r={rr} data-c={c}>
                     {editing ? (
                       <input
                         autoFocus

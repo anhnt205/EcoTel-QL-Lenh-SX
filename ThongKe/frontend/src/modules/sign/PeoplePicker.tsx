@@ -33,7 +33,7 @@ export default function PeoplePicker({ value, onPick }: { value: Picked | null; 
           <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
         </button>
       </PopoverTrigger>
-      {/* z cao hơn hộp thoại Trình duyệt (z-100), nếu không danh sách mở ra bị khuất phía sau */}
+      {/* z cao hơn hộp thoại Trình ký (z-100), nếu không danh sách mở ra bị khuất phía sau */}
       <PopoverContent className="z-[120] w-80 p-2 text-sm">
         <input autoFocus value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Gõ họ tên hoặc số thẻ…" className="mb-1 h-8 w-full rounded border px-2" />
         <div className="max-h-60 overflow-y-auto">

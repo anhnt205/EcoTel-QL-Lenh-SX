@@ -395,7 +395,7 @@ export function TheKhoModal({
               </div>
               <div className="grid text-center" style={{ gridTemplateColumns: `repeat(${Math.max(1, signers.length)}, minmax(0, 1fr))` }}>
                 {signers.map((x, i) => (
-                  <div key={i} className="group relative px-1">
+                  <div key={i} data-sign-slot={x.title} className="group relative px-1">
                     <input
                       className="w-full bg-transparent text-center font-bold outline-none focus:bg-blue-50 focus:ring-1 focus:ring-blue-400"
                       value={x.title}
@@ -403,13 +403,15 @@ export function TheKhoModal({
                       onChange={(e) => setSigner(i, { title: e.target.value })}
                     />
                     <div className="italic text-[12px]">( Ký, ghi họ tên)</div>
-                    <div className="h-14" />
-                    <input
-                      className="w-full bg-transparent text-center font-bold outline-none placeholder:font-normal placeholder:text-gray-300 focus:bg-blue-50 focus:ring-1 focus:ring-blue-400"
-                      value={x.name}
-                      placeholder="Họ tên"
-                      onChange={(e) => setSigner(i, { name: e.target.value })}
-                    />
+                    {/* khoảng chừa ký nằm TRONG chỗ tên: khi đóng chữ ký thì ảnh thay đúng khoảng này */}
+                    <div data-sign-name className="pt-14">
+                      <input
+                        className="w-full bg-transparent text-center font-bold outline-none placeholder:font-normal placeholder:text-gray-300 focus:bg-blue-50 focus:ring-1 focus:ring-blue-400"
+                        value={x.name}
+                        placeholder="Họ tên"
+                        onChange={(e) => setSigner(i, { name: e.target.value })}
+                      />
+                    </div>
                     <button
                       type="button"
                       className="absolute right-0 top-0 hidden h-5 w-5 items-center justify-center rounded text-gray-400 hover:bg-red-50 hover:text-red-600 group-hover:flex"

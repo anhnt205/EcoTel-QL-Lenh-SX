@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { printPaper } from "@/lib/printPaper";
 import { SubmitSignButton } from "@/modules/sign/SubmitSignButton";
 
-/** Nút "In" của các báo cáo — in đúng tờ báo cáo `target` (xem lib/printPaper.ts). Kèm nút "Trình duyệt" (ký duyệt) cho đúng tờ đó. */
+/** Nút "In" của các báo cáo — in đúng tờ báo cáo `target` (xem lib/printPaper.ts). Kèm nút "Trình ký" (ký duyệt) cho đúng tờ đó. */
 export function PrintButton({ target, title, disabled, className }: { target: RefObject<HTMLElement | null>; title: string; disabled?: boolean; className?: string }) {
   return (
     <>

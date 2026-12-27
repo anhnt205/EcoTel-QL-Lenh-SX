@@ -68,8 +68,38 @@ class ReportSignServiceTest {
     }
 
     private void submit() {
+        submit(false);
+    }
+
+    private void submit(boolean sequential) {
         service.create(new ReportSignService.CreateInput("Biên bản tháng 12", "<table></table>",
-                List.of(new ReportSignService.SignerInput(1L, "GIÁM ĐỐC"), new ReportSignService.SignerInput(2L, "TRƯỞNG PHÒNG"))), author);
+                List.of(new ReportSignService.SignerInput(1L, "GIÁM ĐỐC"), new ReportSignService.SignerInput(2L, "TRƯỞNG PHÒNG")), sequential), author);
+    }
+
+    @Test
+    void sequentialSigningWaitsForThePersonBefore() {
+        submit(true);
+        when(signatures.findFirstBySignerSubOrderByUpdatedAtDesc(anyLong())).thenReturn(Optional.of(signatureOf(PNG)));
+        when(requests.findForSigner(org.mockito.ArgumentMatchers.anyLong(), any())).thenAnswer(inv -> List.of(saved));
+        // người thứ hai chưa thấy biên bản và chưa ký / từ chối được
+        assertTrue(service.inbox(chief).isEmpty());
+        BadRequestException early = assertThrows(BadRequestException.class, () -> service.sign(10L, chief));
+        assertTrue(early.getMessage().contains("Giám đốc A"));
+        assertThrows(BadRequestException.class, () -> service.reject(10L, "sai", chief));
+        assertTrue(service.inbox(boss).get(0).myTurn());
+        assertFalse(service.sign(10L, boss).myTurn());
+        assertTrue(service.inbox(chief).get(0).myTurn());
+        assertEquals("SIGNED", service.sign(10L, chief).status());
+    }
+
+    @Test
+    void unorderedSigningLetsAnyoneSignFirst() {
+        submit(false);
+        when(signatures.findFirstBySignerSubOrderByUpdatedAtDesc(anyLong())).thenReturn(Optional.of(signatureOf(PNG)));
+        when(requests.findForSigner(org.mockito.ArgumentMatchers.anyLong(), any())).thenAnswer(inv -> List.of(saved));
+        assertTrue(service.inbox(chief).get(0).myTurn());
+        assertEquals("PENDING", service.sign(10L, chief).status());
+        assertEquals("SIGNED", service.sign(10L, boss).status());
     }
 
     @Test
@@ -92,7 +122,7 @@ class ReportSignServiceTest {
     @Test
     void createRejectsEmptySigners() {
         assertThrows(BadRequestException.class,
-                () -> service.create(new ReportSignService.CreateInput("x", "<p/>", List.of()), author));
+                () -> service.create(new ReportSignService.CreateInput("x", "<p/>", List.of(), false), author));
     }
 
     @Test

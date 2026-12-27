@@ -39,6 +39,10 @@ public class ReportSignRequest {
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
+    /** Ký theo thứ tự (V72): người trước ký xong thì người sau mới được ký. */
+    @Column(name = "sequential", nullable = false)
+    private boolean sequential;
+
     @OneToMany(mappedBy = "request", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("ord")
     @BatchSize(size = 100)

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,12 +45,12 @@ public class ReportSignService {
 
     public record SignerInput(Long userId, String title) {}
 
-    public record CreateInput(String title, String html, List<SignerInput> signers) {}
+    public record CreateInput(String title, String html, List<SignerInput> signers, boolean sequential) {}
 
     public record TaskView(int ord, String title, String name, String position, String status, LocalDateTime actedAt, String note, boolean mine) {}
 
     public record RequestView(Long id, String title, String status, String createdByName, LocalDateTime createdAt, LocalDateTime completedAt,
-                              boolean createdByMe, List<TaskView> tasks) {}
+                              boolean createdByMe, boolean sequential, boolean myTurn, List<TaskView> tasks) {}
 
     /** signatures: chỗ ký (ord) → ảnh chữ ký đã đóng. */
     public record Detail(RequestView info, String html, Map<Integer, String> signatures) {}
@@ -97,6 +97,7 @@ public class ReportSignService {
         ReportSignRequest r = new ReportSignRequest();
         r.setTitle(title);
         r.setStatus(PENDING);
+        r.setSequential(in.sequential());
         r.setCreatedBySub(subOf(me));
         r.setCreatedByName(me.getFullName());
         r.setCreatedAt(LocalDateTime.now());
@@ -124,7 +125,11 @@ public class ReportSignService {
     @Transactional(readOnly = true)
     public List<RequestView> inbox(AppUserDetails me) {
         long sub = subOf(me);
-        return requests.findForSigner(sub, PageRequest.of(0, LIST_LIMIT)).stream().map(r -> view(r, sub)).toList();
+        // ký theo thứ tự: biên bản chỉ tới tay người ký khi đến lượt (hoặc họ đã ký / từ chối rồi)
+        return requests.findForSigner(sub, PageRequest.of(0, LIST_LIMIT)).stream()
+                .filter(r -> !r.isSequential() || !turnOf(r, sub).isEmpty()
+                        || r.getTasks().stream().anyMatch(t -> t.getSignerSub() == sub && !PENDING.equals(t.getStatus())))
+                .map(r -> view(r, sub)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -245,10 +250,23 @@ public class ReportSignService {
     }
 
     private static List<ReportSignTask> myPending(ReportSignRequest r, long sub) {
-        List<ReportSignTask> mine = new ArrayList<>(r.getTasks().stream()
-                .filter(t -> t.getSignerSub() == sub && PENDING.equals(t.getStatus())).toList());
-        if (mine.isEmpty()) throw new ForbiddenException("Biên bản này không chờ bạn ký.");
-        return mine;
+        List<ReportSignTask> mine = turnOf(r, sub);
+        if (!mine.isEmpty()) return mine;
+        if (r.getTasks().stream().anyMatch(t -> t.getSignerSub() == sub && PENDING.equals(t.getStatus()))) {
+            String before = r.getTasks().stream().filter(t -> PENDING.equals(t.getStatus()))
+                    .min(Comparator.comparingInt(ReportSignTask::getOrd)).map(ReportSignTask::getSignerName).orElse("người trước");
+            throw new BadRequestException("Chưa tới lượt bạn ký: biên bản ký theo thứ tự, đang chờ " + before + " ký.");
+        }
+        throw new ForbiddenException("Biên bản này không chờ bạn ký.");
+    }
+
+    /** Chỗ ký tôi được ký NGAY BÂY GIỜ. Theo thứ tự: chỉ các chỗ của tôi đang đứng đầu hàng chờ. */
+    private static List<ReportSignTask> turnOf(ReportSignRequest r, long sub) {
+        if (!PENDING.equals(r.getStatus())) return List.of();
+        List<ReportSignTask> waiting = r.getTasks().stream().filter(t -> PENDING.equals(t.getStatus()))
+                .sorted(Comparator.comparingInt(ReportSignTask::getOrd)).toList();
+        if (!r.isSequential()) return waiting.stream().filter(t -> t.getSignerSub() == sub).toList();
+        return waiting.stream().takeWhile(t -> t.getSignerSub() == sub).toList();
     }
 
     private static RequestView view(ReportSignRequest r, long sub) {
@@ -257,7 +275,7 @@ public class ReportSignService {
                         t.getNote(), t.getSignerSub() == sub))
                 .toList();
         return new RequestView(r.getId(), r.getTitle(), r.getStatus(), r.getCreatedByName(), r.getCreatedAt(), r.getCompletedAt(),
-                r.getCreatedBySub() == sub, tasks);
+                r.getCreatedBySub() == sub, r.isSequential(), !turnOf(r, sub).isEmpty(), tasks);
     }
 
     private static SignatureView view(UserSignature s) {

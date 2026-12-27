@@ -81,20 +81,29 @@ export function sanitize(html: string): HTMLElement {
   return doc.body;
 }
 
+/**
+ * Cỡ ảnh chữ ký theo cỡ chữ của chính tờ báo cáo (em): tờ chữ to chữ ký to, tờ chữ nhỏ chữ ký nhỏ. `room` = chỗ trống (px) giữa chức danh
+ * và tên ở tờ mẫu — chữ ký không cao quá khoảng đó.
+ */
+export function signatureStyle(inCell: boolean, room = 0): string {
+  const height = room > 0 ? `min(3.6em,${Math.max(28, Math.round(room))}px)` : "3.6em";
+  const size = `height:${height};max-width:12em;object-fit:contain`;
+  // trong ô bảng (tờ mẫu) ảnh nổi lên khoảng trống phía trên tên, không đẩy giãn dòng
+  return inCell ? `position:absolute;bottom:100%;left:50%;transform:translateX(-50%);${size}` : `display:block;margin:4px auto;${size}`;
+}
+
 /** Đóng ảnh chữ ký vào chỗ `data-sign-ord`. */
 export function stampSignatures(body: HTMLElement, signatures: Record<string, string>): void {
-  // trong ô bảng (tờ mẫu) ảnh nổi lên khoảng trống phía trên tên, không đẩy giãn dòng
   for (const [ord, image] of Object.entries(signatures)) {
     const el = body.querySelector<HTMLElement>(`[data-sign-ord="${Number(ord)}"]`);
     if (!el || !image.startsWith("data:image/")) continue;
     const img = body.ownerDocument.createElement("img");
     img.setAttribute("src", image);
     img.setAttribute("alt", "Chữ ký");
-    img.setAttribute("style", "display:block;height:64px;max-width:200px;object-fit:contain;margin:4px auto");
     const cell = el.closest("td");
+    img.setAttribute("style", signatureStyle(!!cell, Number(cell?.getAttribute("data-sign-room")) || 0));
     if (cell) {
       cell.style.position = "relative";
-      img.setAttribute("style", "position:absolute;bottom:100%;left:50%;transform:translateX(-50%);height:56px;max-width:180px;object-fit:contain");
       cell.appendChild(img);
       continue;
     }

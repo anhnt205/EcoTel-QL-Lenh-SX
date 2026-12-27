@@ -24,6 +24,8 @@ import { showErrorAlert, showSuccessAlert } from "../Alert";
 import { RoleEnum } from "../../enums";
 import { ROLE_TYPE_OPTIONS } from "../../utils/const";
 import ImageUploadBox from "../ImageUploadBox";
+import { LEGACY_BACKEND, TK_EMBED } from "../../config/features";
+import { signatureCall, toSignatureImage } from "../thongke/signatureApi";
 
 export default function Profile({
   open,
@@ -34,6 +36,12 @@ export default function Profile({
 }) {
   const [avatar, setAvatar] = useState("");
   const [signatureUrl, setSignatureUrl] = useState("");
+  // Chữ ký ký duyệt báo cáo (lưu bên Thống kê). null = không dùng được (không nhúng Thống kê / tài khoản không vào được) → ô chữ ký như cũ.
+  const [kyDuyet, setKyDuyet] = useState<{ saved: string | null } | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [cleared, setCleared] = useState(false);
+  const [storeNote, setStoreNote] = useState("");
+  const signaturePreview = picked ?? (cleared ? null : (kyDuyet?.saved ?? null));
 
   const queryClient = useQueryClient();
 
@@ -52,18 +60,38 @@ export default function Profile({
     queryFn: () => api.get("/departments").then((res) => res.data.data),
   });
 
+  useEffect(() => {
+    setKyDuyet(null);
+    setPicked(null);
+    setCleared(false);
+    setStoreNote("");
+    if (!open || !user?._id || !TK_EMBED || LEGACY_BACKEND) return;
+    let alive = true;
+    signatureCall(user._id)
+      .then((d) => alive && setKyDuyet({ saved: d?.image ?? null }))
+      .catch(() => alive && setKyDuyet(null));
+    return () => {
+      alive = false;
+    };
+  }, [open, user?._id]);
+
   const updateMutation = useMutation({
-    mutationFn: (updatedUser: Partial<User>) =>
-      api
-        .put(`/users/update/${updatedUser._id}`, updatedUser)
-        .then((res) => res.data),
+    mutationFn: async (updatedUser: Partial<User>) => {
+      // chữ ký ký duyệt lưu trước: lỗi thì giữ nguyên hộp thoại để thử lại
+      if (kyDuyet && updatedUser._id) {
+        if (picked) await signatureCall(updatedUser._id, { method: "PUT", body: JSON.stringify({ image: picked }) });
+        else if (cleared && kyDuyet.saved) await signatureCall(updatedUser._id, { method: "DELETE" });
+      }
+      const res = await api.put(`/users/update/${updatedUser._id}`, updatedUser);
+      return res.data;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["user"] });
       showSuccessAlert("Cập nhật thông tin thành công");
       handleClose();
     },
     onError: (error: any) => {
-      showErrorAlert(error.response?.data?.message || "Lỗi");
+      showErrorAlert(error.response?.data?.message || error.message || "Lỗi");
     },
   });
 
@@ -126,7 +154,13 @@ export default function Profile({
     file: File,
     type: "avatar" | "signature",
   ) => {
+    const forKyDuyet = type === "signature" && !!kyDuyet;
     try {
+      if (forKyDuyet) {
+        setStoreNote("");
+        setPicked(await toSignatureImage(file));
+        setCleared(false);
+      }
       const resizedFile = await imageCompression(file, {
         maxWidthOrHeight: 300,
         maxSizeMB: 1,
@@ -156,6 +190,11 @@ export default function Profile({
       }
     } catch (err) {
       // ✅ Catch mọi lỗi, không silent fail
+      if (forKyDuyet) {
+        // ảnh ký duyệt đã nhận; chỉ bản lưu vào kho ảnh của Điều phối là hỏng
+        setStoreNote("Chưa lưu được ảnh vào kho ảnh của Điều phối (dùng cho biểu lệnh sản xuất). Chữ ký ký duyệt báo cáo vẫn lưu được.");
+        return;
+      }
       showErrorAlert(
         err instanceof Error
           ? err.message
@@ -293,14 +332,31 @@ export default function Profile({
                 <ImageUploadBox
                   type="signature"
                   currentKey={signatureUrl}
+                  previewSrc={signaturePreview}
                   onClear={() => {
                     setSignatureUrl("");
                     formik.setFieldValue("signature", "");
+                    setPicked(null);
+                    setCleared(true);
+                    setStoreNote("");
                   }}
                   onUpload={handleImageUpload}
                 />
               </Grid>
             </Grid>
+
+            {kyDuyet && (
+              <Typography variant="caption" color={!signaturePreview && signatureUrl ? "warning.main" : "text.secondary"}>
+                {!signaturePreview && signatureUrl
+                  ? "Chưa có chữ ký dùng để ký duyệt báo cáo: chọn lại ảnh chữ ký rồi bấm Cập nhật."
+                  : "Chữ ký này dùng khi ký duyệt báo cáo. Chọn ảnh rồi bấm Cập nhật."}
+              </Typography>
+            )}
+            {storeNote && (
+              <Typography variant="caption" color="warning.main">
+                {storeNote}
+              </Typography>
+            )}
           </Box>
         </Box>
       </DialogContent>
