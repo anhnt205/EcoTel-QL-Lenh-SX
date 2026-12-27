@@ -11,6 +11,9 @@ import { advanceSim, BAY_POS, createPerspSim, DUMP_BAYS, EXC_OFFSET, PExc, PSim,
 const MONO = '"Roboto Mono", ui-monospace, monospace';
 const SPEEDS = [1, 2, 4, 8];
 const MAX_SPRITE_TRUCKS = 20; // tối đa số xe vẽ sprite (xe đang hoạt động); phần còn lại là mũi tên xanh nhỏ cho đỡ rối
+const MAX_SPRITE_EXCS = 10; // máy xúc: tối đa 10 vẽ sprite, vượt thì mũi tên hồng
+const MAX_SPRITE_DRILLS = 10; // máy khoan: tối đa 10 vẽ sprite, vượt thì mũi tên cam
+const ARROW_COLOR: Partial<Record<Kind, string>> = { truck: '#22c55e', excavator: '#ec4899', drill: '#f97316' };
 const WARM_SECONDS = 900; // chạy trước để xe đã lăn bánh ngay khi mở cảnh
 const WARM = (s: PSim): PSim => {
     advanceSim(s, WARM_SECONDS);
@@ -231,10 +234,11 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
                 const wPx = Math.max(sp.minPx, wImg * view.s);
                 out.push({ key: `${kind}:${id}`, kind, id, x, y, face, tier, color, wPx, hPx: wPx * sp.ratio, hl, sx: view.tx + x * view.s, sy: view.ty + y * view.s });
             };
+            const excSprite = new Set(sim.excs.map((e) => e.id).sort().slice(0, MAX_SPRITE_EXCS));
             sim.excs.forEach((e) => {
                 if (!f.tiers[e.tier]) return;
                 const hl: Ent['hl'] = sl?.kind === 'excavator' && sl.id === e.id ? 'sel' : sl?.kind === 'truck' && selExcId === e.id ? 'rel' : null;
-                push('excavator', e.id, e.x, e.y, e.face, e.tier, TIER_COLOR[e.tier] ?? '#fff', hl);
+                push('excavator', e.id, e.x, e.y, e.face, e.tier, TIER_COLOR[e.tier] ?? '#fff', hl, hl || excSprite.has(e.id) ? undefined : { hx: e.face, hy: 0 });
             });
             // xe đang hoạt động (không đỗ) → sprite, tối đa MAX_SPRITE_TRUCKS theo thứ tự mã xe (ổn định); còn lại mũi tên
             const spriteIds = new Set(sim.trucks.filter((t) => t.state !== 'PARKED').map((t) => t.id).sort().slice(0, MAX_SPRITE_TRUCKS));
@@ -245,7 +249,8 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
                 const hl: Ent['hl'] = sl?.kind === 'truck' && sl.id === t.id ? 'sel' : sl?.kind === 'excavator' && t.excId === sl.id ? 'rel' : null;
                 push('truck', t.id, t.x, t.y, t.face, tier, STATE_COLOR[t.state], hl, hl || spriteIds.has(t.id) ? undefined : { hx: t.hx, hy: t.hy });
             });
-            push('drill', 'DR-01', sim.drill.x, sim.drill.y, -1, 'L1', '#94a3b8', null);
+            // máy khoan: hiện có 1 (DR-01); từ máy thứ MAX_SPRITE_DRILLS+1 trở đi vẽ mũi tên cam
+            ['DR-01'].forEach((id, i) => push('drill', id, sim.drill.x, sim.drill.y, -1, 'L1', '#94a3b8', null, i >= MAX_SPRITE_DRILLS ? { hx: -1, hy: 0 } : undefined));
             push('dozer', 'BD-01', sim.dozer.x, sim.dozer.y, sim.dozer.face, 'L1', '#94a3b8', null);
             return out.sort((a, b) => a.y - b.y);
         };
@@ -323,7 +328,7 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
             // thực thể (đã sắp theo chiều sâu)
             ents.forEach((e) => {
                 if (e.arrow) {
-                    // xe phụ: mũi tên xanh nhỏ theo hướng chạy
+                    // thiết bị phụ: mũi tên nhỏ theo hướng (xe xanh, máy xúc hồng, máy khoan cam)
                     const k = Math.min(1.8, Math.max(1, Math.sqrt(view.s / homeScale())));
                     const r = 7 * k;
                     const hl = Math.hypot(e.arrow.hx, e.arrow.hy) || 1;
@@ -340,7 +345,7 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
                     ctx.lineTo(cx - ux * r - px * r * 0.95, cy - uy * r - py * r * 0.95);
                     ctx.closePath();
                     ctx.globalAlpha = e.color === STATE_COLOR.PARKED ? 0.6 : 1;
-                    ctx.fillStyle = '#22c55e';
+                    ctx.fillStyle = ARROW_COLOR[e.kind] ?? '#22c55e';
                     ctx.fill();
                     ctx.lineWidth = 1.3;
                     ctx.strokeStyle = 'rgba(0,30,10,.85)';
