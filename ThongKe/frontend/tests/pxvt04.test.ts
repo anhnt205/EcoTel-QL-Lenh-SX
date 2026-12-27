@@ -26,7 +26,7 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
     for (const [id, m] of [["KT-04A", ["totalM3", "totalTon", "totalTkm"]], ["04B", ["surveyM3", "surveyTon", "surveyTkm"]]] as const) {
       const s = KT_SPECS[id];
       expect(s.measures).toEqual(m);
-      expect(s.groupDim).toBe("vehicleType");
+      expect(s.groupDim).toBe("vehicleTypeRankGroupKey");
       expect(s.unitDim).toBe("vehicleUnitCode");
       const { lines } = toLines(s, [
         // keys: chủng loại xe, số xe, Đất/Than, sản phẩm, 4a — values: m3, tấn, Tkm
