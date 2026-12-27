@@ -22,6 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.function.IntSupplier;
@@ -30,7 +32,8 @@ import java.util.function.IntSupplier;
  * CHẠY MỘT LẦN (2026-12-28, chủ dự án chốt từng mục đối chiếu nhiên liệu tháng 11 với bảng tính), ghi qua đúng hàm Lưu của phần mềm:
  * <ol>
  *   <li>mục 2 — Hạng xe theo thời gian: xe 139, 140 đổi C2 → C1 ("ok đổi hạng xe theo Excel");</li>
- *   <li>mục 6 — Hệ số BSNL Bùn: bỏ Làm tròn của dòng "Bùn trộn, Đất bùn trộn" ("bỏ làm tròn");</li>
+ *   <li>mục 6, 7 — Hệ số BSNL Bùn, dòng "Bùn trộn, Đất bùn trộn": bỏ Làm tròn ("bỏ làm tròn") và khai thêm hai loại bùn công nghệ
+ *       "Bùn trộn công nghệ", "Đất bùn trộn CN" ("mục 7 khai thêm cho tôi");</li>
  *   <li>mục 8 — bỏ đánh dấu Ngày mưa của một dòng DaXit.NK xe V21 Coi ngày 07/11 ("bỏ đánh dấu").</li>
  * </ol>
  * Mỗi việc chỉ làm khi dữ liệu còn đúng như lúc đối chiếu, trong giao dịch riêng; lỗi việc nào ghi log việc đó, không chặn khởi động.
@@ -42,6 +45,8 @@ public class FuelDataNov2026Fix {
 
     static final Set<String> VEHICLES = Set.of("139", "140");
     static final long RAINY_TWIN_TRIP_ID = 128141L;
+    /** Tên trong danh mục Chủng loại hàng của mã B.TRON.CN, DBTron.CN. */
+    static final List<String> MUD_CN_CARGOS = List.of("Bùn trộn công nghệ", "Đất bùn trộn CN");
 
     private final VehicleRankPeriodRepository periodRepository;
     private final VehicleRankRepository rankRepository;
@@ -71,7 +76,7 @@ public class FuelDataNov2026Fix {
         // Bỏ đánh dấu mưa TRƯỚC: sửa chuyến không tự tính lại, hai việc sau sẽ tính lại và tính luôn dòng này.
         step("bỏ Ngày mưa dòng DaXit.NK V21 Coi", this::untickRain);
         step("đổi hạng xe 139, 140 sang C1", this::rankToC1);
-        step("bỏ làm tròn bùn trộn", this::removeMudRounding);
+        step("dòng bùn trộn: bỏ làm tròn, thêm bùn công nghệ", this::updateMudRow);
     }
 
     private void step(String name, IntSupplier work) {
@@ -120,24 +125,30 @@ public class FuelDataNov2026Fix {
         return periods.size();
     }
 
-    private int removeMudRounding() {
-        List<FuelNormFactor> rows = factorRepository.findByKind(FuelNormFactorKind.BSNL).stream()
-                .filter(r -> r.getBsnlType() == FuelBsnlType.MUD && Integer.valueOf(1).equals(r.getRoundDigits())
-                        && r.getCargo() != null && r.getCargo().contains("Bùn trộn"))
-                .toList();
-        for (FuelNormFactor r : rows) {
+    private int updateMudRow() {
+        int changed = 0;
+        for (FuelNormFactor r : factorRepository.findByKind(FuelNormFactorKind.BSNL)) {
+            if (r.getBsnlType() != FuelBsnlType.MUD || r.getCargo() == null) continue;
+            List<String> cargos = new ArrayList<>(Arrays.stream(r.getCargo().split("[,;]")).map(String::trim).filter(c -> !c.isEmpty()).toList());
+            if (!cargos.contains("Bùn trộn")) continue;
+            boolean rounded = Integer.valueOf(1).equals(r.getRoundDigits());
+            List<String> missing = MUD_CN_CARGOS.stream().filter(c -> !cargos.contains(c)).toList();
+            if (!rounded && missing.isEmpty()) continue;
+            cargos.addAll(missing);
             FuelNormFactorRequest request = new FuelNormFactorRequest();
             request.setPeriod(CoalCoefficientService.format(YearMonth.from(r.getEffectiveFrom())) + " - "
                     + CoalCoefficientService.format(YearMonth.from(r.getEffectiveTo())));
             request.setBsnlType(r.getBsnlType().getLabel());
             request.setVehicleType(r.getVehicleType());
             request.setVehicleCode(r.getVehicleCode());
-            request.setCargo(r.getCargo());
+            request.setCargo(String.join(", ", cargos));
             request.setPriority(r.getPriority());
+            request.setRoundDigits(rounded ? null : r.getRoundDigits());
             request.setFactor(r.getFactor());
             request.setNote(r.getNote());
             factorService.update(FuelNormFactorKind.BSNL, r.getId(), request);
+            changed++;
         }
-        return rows.size();
+        return changed;
     }
 }

@@ -72,7 +72,7 @@ class FuelDataNov2026FixTest {
     }
 
     @Test
-    @DisplayName("Đổi đúng hạng 139/140, bỏ làm tròn dòng bùn trộn, bỏ mưa đúng dòng DaXit.NK")
+    @DisplayName("Đổi đúng hạng 139/140, bỏ làm tròn + thêm bùn công nghệ vào dòng bùn trộn, bỏ mưa đúng dòng DaXit.NK")
     void appliesTheThreeChanges() {
         VehicleRank c2 = rank(105, "C2");
         when(ranks.findByCode("C1")).thenReturn(Optional.of(rank(104, "C1")));
@@ -112,7 +112,7 @@ class FuelDataNov2026FixTest {
         ArgumentCaptor<FuelNormFactorRequest> request = ArgumentCaptor.forClass(FuelNormFactorRequest.class);
         verify(factorService).update(eq(FuelNormFactorKind.BSNL), eq(154L), request.capture());
         assertThat(request.getValue().getRoundDigits()).isNull();
-        assertThat(request.getValue().getCargo()).isEqualTo("Bùn trộn, Đất bùn trộn");
+        assertThat(request.getValue().getCargo()).isEqualTo("Bùn trộn, Đất bùn trộn, Bùn trộn công nghệ, Đất bùn trộn CN");
         assertThat(request.getValue().getFactor()).isEqualByComparingTo("0.15");
 
         @SuppressWarnings("unchecked")
