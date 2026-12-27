@@ -88,3 +88,20 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
     expect(buildPxvt04([], ["a", "b", "c"]).rows).toEqual([]);
   });
 });
+
+describe("Mẫu 4a: tiêu đề vẽ trên bảng HTML không bị lệch cột", () => {
+  it("mỗi ô tiêu đề rơi đúng cột khai báo khi trình duyệt xếp lần lượt vào chỗ trống", () => {
+    const layout = pxvt04Layout();
+    const used = new Set<string>();
+    for (const r of [1, 2, 3, 4]) {
+      let c = 1;
+      for (const h of layout.heads.filter((x) => x.r === r)) {
+        while (used.has(`${r}:${c}`)) c++;
+        expect([h.text, h.r, c]).toEqual([h.text, h.r, h.c]);
+        for (let i = 0; i < h.rs; i++) for (let j = 0; j < h.cs; j++) used.add(`${r + i}:${c + j}`);
+        c += h.cs;
+      }
+    }
+    for (const r of [1, 2, 3, 4]) expect([...used].filter((k) => k.startsWith(`${r}:`)).length).toBe(layout.width);
+  });
+});

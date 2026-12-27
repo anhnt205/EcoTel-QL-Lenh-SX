@@ -85,7 +85,7 @@ export function pxvt04Layout(): Pxvt04Layout {
       c++;
     }
   }
-  heads.push({ text: "Tổng đất", r: 2, c, rs: 1, cs: 2 });
+  heads.push({ text: "Tổng đất", r: 2, c, rs: 2, cs: 2 });
   for (const m of ["m3", "tkm"] as const) {
     cols.push({ key: "tongdat", measure: m, scale: SCALE[m] });
     heads.push({ text: UNIT[m], r: 4, c, rs: 1, cs: 1 });
