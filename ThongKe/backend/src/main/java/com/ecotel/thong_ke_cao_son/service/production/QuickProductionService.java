@@ -520,18 +520,17 @@ public class QuickProductionService {
 
     /**
      * NHIÊN LIỆU NHANH (2026-12-27, chủ dự án: "Nhiên liệu nhanh giống Sản lượng nhanh cho các đơn vị Vận tải / Khai thác", mẫu PivotTable
-     * theo Số xe): mỗi PHIẾU (ngày, ca, xe / máy xúc) một dòng — số nhiên liệu đúng như người nhập ghi (tồn đầu, lĩnh, tồn cuối, tiêu thụ);
-     * Vận tải thêm NL tiêu hao theo ĐM (cột BG) và NL quyết toán = ĐM + các khoản BSNL (ĐMNL xe QĐ 1828, cột BP), cộng từ các chuyến của
-     * phiếu; chênh lệch = tiêu thụ − quyết toán. Khai thác chưa có định mức cho máy xúc nên ba cột đó để trống.
+     * theo Số xe): mỗi PHIẾU (ngày, ca, xe / máy xúc) một dòng — số nhiên liệu đúng như người nhập ghi (tồn đầu, lĩnh, tồn cuối, tiêu thụ).
+     * KHÔNG có định mức / quyết toán ở đây (chủ dự án: "NL quyết toán là chỗ khác, còn Nhiên liệu nhanh để xem dầu tồn, dầu cuối, dầu
+     * tiêu thụ") — xem ở Quyết toán NL.
      */
     public record FuelRow(
             Long tripId, String date, String shift, String pxvt, String deviceManager, String excavator, String vehicleTypeRank,
             String vehicleCode, String receivingFloor, Integer trips,
             BigDecimal fuelStart, BigDecimal fuelReceived, BigDecimal fuelEnd, BigDecimal fuelUsed,
-            BigDecimal fuel, BigDecimal fuelSettle, BigDecimal fuelDiff,
             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String issue) {}
 
-    /** {@code failedTrips} = số phiếu bị báo (chưa khai nhiên liệu / chưa tính được định mức). */
+    /** {@code failedTrips} = số phiếu bị báo (chưa khai nhiên liệu). */
     public record FuelSheet(List<FuelRow> rows, List<Issue> issues, int failedTrips) {}
 
     static final String NO_FUEL_ENTERED = "Phiếu chưa khai nhiên liệu";
@@ -546,12 +545,10 @@ public class QuickProductionService {
                 .filter(t -> scope.allows(t.getCreatedBy(),
                         t.getTransportReport().getVehicle() != null ? t.getTransportReport().getVehicle().getDepartment() : null))
                 .toList();
-        return TripBaseCalculator.withMemo(() -> computeTransportFuel(trips));
+        return computeTransportFuel(trips);
     }
 
     FuelSheet computeTransportFuel(List<TransportReportTrip> trips) {
-        Map<YearMonth, Map<String, MatrixGridResponse>> gridsByMonth = new HashMap<>();
-        FuelNormFactorSet factors = fuelCalculator.loadFactors();
         Issues issues = new Issues();
         List<FuelRow> rows = new ArrayList<>();
         int flagged = 0;
@@ -559,37 +556,16 @@ public class QuickProductionService {
             TransportReport h = group.get(0).getTransportReport();
             Device v = h.getVehicle();
             String date = h.getReportDate() != null ? h.getReportDate().toString() : null;
-            int tripCount = 0;
-            BigDecimal norm = null, settle = null;
-            String issue = null;
-            for (TransportReportTrip t : group) {
-                tripCount += t.getTripCount() != null ? t.getTripCount() : 0;
-                try {
-                    TripBaseResult base = baseCalculator.calculate(t);
-                    Map<String, MatrixGridResponse> grids = h.getReportDate() == null ? Map.of()
-                            : gridsByMonth.computeIfAbsent(YearMonth.from(h.getReportDate()), ym -> loadFuelGrids(h.getReportDate()));
-                    FuelResult f = grids.isEmpty() ? null : fuelCalculator.calculate(t, base, grids, factors);
-                    if (f == null || f.getBaseConsumption() == null) {
-                        if (issue == null) issue = f == null || f.getWarnings() == null || f.getWarnings().isEmpty()
-                                ? "chưa có lưới Định mức nhiên liệu" : reasonOf(f.getWarnings().get(0));
-                    } else {
-                        norm = plus(norm, f.getBaseConsumption());
-                        settle = plus(settle, f.getTotalBeforeAdjustment());
-                    }
-                } catch (BadRequestException e) {
-                    if (issue == null) issue = reasonOf(e.getMessage());
-                }
-            }
+            int tripCount = group.stream().mapToInt(t -> t.getTripCount() != null ? t.getTripCount() : 0).sum();
             Double used = usedFuelOf(h);
-            if (used == null) issue = NO_FUEL_ENTERED;
+            String issue = used == null ? NO_FUEL_ENTERED : null;
             if (issue != null) {
                 flagged++;
                 issues.add(issue, date);
             }
             rows.add(new FuelRow(h.getId(), date, h.getShift() != null ? String.valueOf(h.getShift().getName()) : null,
                     code(v != null ? v.getDepartment() : null), null, null, vehicleTypeRank(v), v != null ? v.getCode() : null, null,
-                    tripCount, liters(h.getFuelBeginning()), liters(h.getFuelReceived()), liters(h.getFuelEnding()), liters(used),
-                    norm, settle, difference(liters(used), settle), issue));
+                    tripCount, liters(h.getFuelBeginning()), liters(h.getFuelReceived()), liters(h.getFuelEnding()), liters(used), issue));
         }
         return new FuelSheet(rows, issues.list(), flagged);
     }
@@ -625,8 +601,7 @@ public class QuickProductionService {
             rows.add(new FuelRow(h.getId(), date, h.getShift() != null ? String.valueOf(h.getShift().getName()) : null,
                     null, code(exc != null ? exc.getDepartment() : null), exc != null ? exc.getCode() : null, null, null,
                     h.getExcavationFloor(), tripCount,
-                    liters(h.getFuelBeginning()), liters(h.getFuelReceived()), liters(h.getFuelEnding()), liters(used),
-                    null, null, null, issue));
+                    liters(h.getFuelBeginning()), liters(h.getFuelReceived()), liters(h.getFuelEnding()), liters(used), issue));
         }
         return new FuelSheet(rows, issues.list(), flagged);
     }
@@ -647,16 +622,6 @@ public class QuickProductionService {
 
     private static BigDecimal liters(Double v) {
         return v == null ? null : BigDecimal.valueOf(v);
-    }
-
-    private static BigDecimal plus(BigDecimal a, BigDecimal b) {
-        return b == null ? a : a == null ? b : a.add(b);
-    }
-
-    /** Tiêu thụ − quyết toán; vế thiếu tính là 0 (như PivotTable mẫu), thiếu cả hai thì để trống. */
-    private static BigDecimal difference(BigDecimal used, BigDecimal settle) {
-        if (used == null && settle == null) return null;
-        return (used == null ? BigDecimal.ZERO : used).subtract(settle == null ? BigDecimal.ZERO : settle);
     }
 
     /**
