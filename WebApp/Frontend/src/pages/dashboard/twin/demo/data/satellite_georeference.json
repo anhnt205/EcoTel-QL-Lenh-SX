@@ -1,0 +1,16 @@
+{
+  "source": "Sentinel-2 RGB, 10 m native GSD, crop 2026-10-11",
+  "asset": "assets/Cao_Son_Sentinel2_2026-10-11.png",
+  "width_px": 1200,
+  "height_px": 950,
+  "crs": "EPSG:32648",
+  "affine_gdal": [
+    736385.0791929308,
+    6.132835297044754,
+    0,
+    2330807.2931619952,
+    0,
+    -5.834082306440136
+  ],
+  "note": "Pixel size from resampled PNG, not native spatial detail. Use affine and CRS to georeference; GeoJSON degrees EPSG:4326. No DEM."
+}

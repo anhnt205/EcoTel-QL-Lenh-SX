@@ -1,0 +1,331 @@
+{
+  "type": "FeatureCollection",
+  "name": "Cao Son synthetic demo – not for navigation",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-01",
+        "type": "loading",
+        "tier_id": "L0",
+        "equipment_id": "EX-01",
+        "node_id": "LP-EX-01",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3094406,
+          21.0467302
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-02",
+        "type": "loading",
+        "tier_id": "L0",
+        "equipment_id": "EX-02",
+        "node_id": "LP-EX-02",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3035158,
+          21.0450721
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-03",
+        "type": "loading",
+        "tier_id": "L0",
+        "equipment_id": "EX-03",
+        "node_id": "LP-EX-03",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3161736,
+          21.0434249
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-04",
+        "type": "loading",
+        "tier_id": "L0",
+        "equipment_id": "EX-04",
+        "node_id": "LP-EX-04",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.2994171,
+          21.0432311
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-05",
+        "type": "loading",
+        "tier_id": "L1",
+        "equipment_id": "EX-05",
+        "node_id": "LP-EX-05",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3008647,
+          21.0376271
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-06",
+        "type": "loading",
+        "tier_id": "L1",
+        "equipment_id": "EX-06",
+        "node_id": "LP-EX-06",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3049607,
+          21.0354643
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-07",
+        "type": "loading",
+        "tier_id": "L1",
+        "equipment_id": "EX-07",
+        "node_id": "LP-EX-07",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3083618,
+          21.0341538
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-08",
+        "type": "loading",
+        "tier_id": "L1",
+        "equipment_id": "EX-08",
+        "node_id": "LP-EX-08",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3142378,
+          21.0364972
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "load",
+        "type": "loading",
+        "tier_id": "L2",
+        "equipment_id": "EX-09",
+        "node_id": "load",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3071276,
+          21.0382798
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-10",
+        "type": "loading",
+        "tier_id": "L2",
+        "equipment_id": "EX-10",
+        "node_id": "LP-EX-10",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3051862,
+          21.0386222
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-11",
+        "type": "loading",
+        "tier_id": "L2",
+        "equipment_id": "EX-11",
+        "node_id": "LP-EX-11",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3092854,
+          21.03667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-12",
+        "type": "loading",
+        "tier_id": "L2",
+        "equipment_id": "EX-12",
+        "node_id": "LP-EX-12",
+        "loading_bays_demo": 1,
+        "service_seconds_demo": 55,
+        "location_verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3124396,
+          21.038471
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "yard",
+        "type": "parking",
+        "tier_id": "L0",
+        "node_id": "yard",
+        "verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3131136,
+          21.0477339
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "dump",
+        "type": "dumping",
+        "tier_id": "L1",
+        "node_id": "dump",
+        "verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3188256,
+          21.0356444
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "drill",
+        "type": "drilling",
+        "tier_id": "L2",
+        "node_id": "drill",
+        "verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3133588,
+          21.036878
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "dozer",
+        "type": "grading",
+        "tier_id": "L1",
+        "node_id": "dozer",
+        "verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3104922,
+          21.0345989
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "dump_west",
+        "type": "dumping",
+        "tier_id": "L1",
+        "node_id": "dump_west",
+        "verified": false
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.2993224,
+          21.0370685
+        ]
+      }
+    }
+  ]
+}

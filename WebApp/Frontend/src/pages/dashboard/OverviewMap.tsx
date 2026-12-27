@@ -10,6 +10,7 @@ import { TwinInfoPanel, TwinTypePanel } from './twin/TwinPanels';
 import { PANEL_ROW_HEIGHT, SLIM_ROW_HEIGHT } from './OverviewPanels';
 import type { TwinDevice } from './twin/twinTypes';
 import { useTwinState } from './twin/useTwin';
+import { useScene } from './twin/demo/sceneStore';
 import MapSvg from './distribution/MapSvg';
 import ZoneTip from './distribution/ZoneTip';
 import { heatLevels, renderHeat } from './distribution/heat';
@@ -52,6 +53,7 @@ const initialView = (): MapView => (NO_TWIN ? 'map' : 'twin');
 
 export default function OverviewMap({ machineCount, vehicleCount, departmentCount, userCount, renderPanels, headerSlot }: Props) {
     const isNarrow = useMediaQuery('(max-width:1199px)');
+    const demoScene = useScene() === 'demo'; // cảnh demo v2 có danh sách máy xúc riêng → ẩn thanh thiết bị thật
     const { p } = useOverviewTheme();
     // Hai màn trong cùng khung: Digital Twin (twin) và phân bố thiết bị theo khu (map); nút chuyển nằm cạnh nút sáng/tối ở khung đồng hồ.
     const [view, setView] = useState<MapView>(initialView);
@@ -250,7 +252,7 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
             )}
         </Box>
             {/* Digital Twin (màn rộng): danh sách thiết bị thành thanh bên PHẢI, rất hẹp, nổi trên bản đồ (phía trên chú giải và hàng card dưới) */}
-            {!isNarrow && isTwin && (
+            {!isNarrow && isTwin && !demoScene && (
                 <Box sx={{ position: 'absolute', right: 8, top: 8, ...(sideOpen ? { bottom: SLIM_ROW_HEIGHT + 14 + 74, width: 158 } : {}), zIndex: 5, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                     <Box
                         component="button"

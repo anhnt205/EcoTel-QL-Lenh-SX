@@ -1,0 +1,395 @@
+{
+  "data_mode": "SIMULATED",
+  "equipment": [
+    {
+      "id": "EX-01",
+      "type": "excavator",
+      "model_demo": "PC1250-8",
+      "node_id": "LP-EX-01",
+      "tier_id": "L0",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "EX-02",
+      "type": "excavator",
+      "model_demo": "PC2000-11",
+      "node_id": "LP-EX-02",
+      "tier_id": "L0",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "EX-03",
+      "type": "excavator",
+      "model_demo": "EX1200-6",
+      "node_id": "LP-EX-03",
+      "tier_id": "L0",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "EX-04",
+      "type": "excavator",
+      "model_demo": "PC850-8R1",
+      "node_id": "LP-EX-04",
+      "tier_id": "L0",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "EX-05",
+      "type": "excavator",
+      "model_demo": "PC1250-8",
+      "node_id": "LP-EX-05",
+      "tier_id": "L1",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "EX-06",
+      "type": "excavator",
+      "model_demo": "PC2000-11",
+      "node_id": "LP-EX-06",
+      "tier_id": "L1",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "EX-07",
+      "type": "excavator",
+      "model_demo": "EX1200-6",
+      "node_id": "LP-EX-07",
+      "tier_id": "L1",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "EX-08",
+      "type": "excavator",
+      "model_demo": "PC1250-8",
+      "node_id": "LP-EX-08",
+      "tier_id": "L1",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "EX-09",
+      "type": "excavator",
+      "model_demo": "PC1250-8",
+      "node_id": "load",
+      "tier_id": "L2",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "EX-10",
+      "type": "excavator",
+      "model_demo": "PC850-8R1",
+      "node_id": "LP-EX-10",
+      "tier_id": "L2",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "EX-11",
+      "type": "excavator",
+      "model_demo": "EX1200-6",
+      "node_id": "LP-EX-11",
+      "tier_id": "L2",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "EX-12",
+      "type": "excavator",
+      "model_demo": "PC2000-11",
+      "node_id": "LP-EX-12",
+      "tier_id": "L2",
+      "asset": "assets/May_xuc.png",
+      "status_demo": "available",
+      "verified": false
+    },
+    {
+      "id": "DR-01",
+      "type": "drill",
+      "node_id": "drill",
+      "tier_id": "L2",
+      "asset": "assets/May_khoan.png",
+      "status_demo": "drilling",
+      "verified": false
+    },
+    {
+      "id": "BD-01",
+      "type": "bulldozer",
+      "node_id": "dozer",
+      "tier_id": "L1",
+      "asset": "assets/May_gat.png",
+      "status_demo": "grading",
+      "verified": false
+    },
+    {
+      "id": "TRK-001",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-002",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-003",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-004",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-005",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-006",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-007",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-008",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-009",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-010",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-011",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-012",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-013",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-014",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-015",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-016",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-017",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-018",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-019",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-020",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-021",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-022",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-023",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-024",
+      "type": "haul_truck",
+      "model_demo": "CAT777E",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-025",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-026",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-027",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    },
+    {
+      "id": "TRK-028",
+      "type": "haul_truck",
+      "model_demo": "HD465-7R",
+      "node_id": "yard",
+      "asset": "assets/Xe_tai_mo.png",
+      "status_demo": "parked",
+      "verified": false
+    }
+  ]
+}

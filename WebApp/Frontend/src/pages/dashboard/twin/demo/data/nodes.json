@@ -1,0 +1,586 @@
+{
+  "type": "FeatureCollection",
+  "name": "Cao Son synthetic demo – not for navigation",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "yard",
+        "kind": "workpoint",
+        "label": "Kho/bãi xe (mô phỏng)",
+        "verified": false,
+        "tier_id": "L0",
+        "elevation_m": null,
+        "source": "demo",
+        "workpoint_type": "parking"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3131136,
+          21.0477339
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "north",
+        "kind": "junction",
+        "label": "north",
+        "verified": false,
+        "tier_id": "L0",
+        "elevation_m": null,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3095093,
+          21.0473615
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "nw",
+        "kind": "junction",
+        "label": "nw",
+        "verified": false,
+        "tier_id": "L0",
+        "elevation_m": null,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3030537,
+          21.0457106
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "west",
+        "kind": "junction",
+        "label": "west",
+        "verified": false,
+        "tier_id": "L0",
+        "elevation_m": null,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.2986503,
+          21.0432415
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "wlower",
+        "kind": "junction",
+        "label": "wlower",
+        "verified": false,
+        "tier_id": "L1",
+        "elevation_m": null,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3000956,
+          21.0374795
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "south",
+        "kind": "junction",
+        "label": "south",
+        "verified": false,
+        "tier_id": "L1",
+        "elevation_m": null,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3083512,
+          21.033469
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "east",
+        "kind": "junction",
+        "label": "east",
+        "verified": false,
+        "tier_id": "L1",
+        "elevation_m": null,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3148178,
+          21.0358571
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "ne",
+        "kind": "junction",
+        "label": "ne",
+        "verified": false,
+        "tier_id": "L0",
+        "elevation_m": null,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3168805,
+          21.0433626
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "upper_ramp",
+        "kind": "junction",
+        "label": "upper_ramp",
+        "verified": false,
+        "tier_id": "L0",
+        "elevation_m": null,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3159624,
+          21.0412151
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "middle",
+        "kind": "junction",
+        "label": "middle",
+        "verified": false,
+        "tier_id": "L2",
+        "elevation_m": null,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3129614,
+          21.0378843
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "inner_south",
+        "kind": "junction",
+        "label": "inner_south",
+        "verified": false,
+        "tier_id": "L2",
+        "elevation_m": null,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3091577,
+          21.0360395
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "inner_west",
+        "kind": "junction",
+        "label": "inner_west",
+        "verified": false,
+        "tier_id": "L2",
+        "elevation_m": null,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3049406,
+          21.0379933
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "load",
+        "kind": "workpoint",
+        "label": "Điểm xúc EX-09",
+        "verified": false,
+        "tier_id": "L2",
+        "elevation_m": null,
+        "source": "demo",
+        "workpoint_type": "loading",
+        "equipment_id": "EX-09"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3071276,
+          21.0382798
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "drill",
+        "kind": "workpoint",
+        "label": "Điểm máy khoan (mô phỏng)",
+        "verified": false,
+        "tier_id": "L2",
+        "elevation_m": null,
+        "source": "demo",
+        "workpoint_type": "drilling"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3133588,
+          21.036878
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "dozer",
+        "kind": "workpoint",
+        "label": "Điểm máy gạt (mô phỏng)",
+        "verified": false,
+        "tier_id": "L1",
+        "elevation_m": null,
+        "source": "demo",
+        "workpoint_type": "grading"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3104922,
+          21.0345989
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "dump",
+        "kind": "workpoint",
+        "label": "Điểm đổ tải (mô phỏng)",
+        "verified": false,
+        "tier_id": "L1",
+        "elevation_m": null,
+        "source": "demo",
+        "workpoint_type": "dumping"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3188256,
+          21.0356444
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "mid_west",
+        "kind": "junction",
+        "tier_id": "L1",
+        "label": "Nút tầng giữa Tây",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3046545,
+          21.0347309
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-01",
+        "kind": "workpoint",
+        "tier_id": "L0",
+        "label": "Điểm xúc EX-01",
+        "workpoint_type": "loading",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo",
+        "equipment_id": "EX-01"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3094406,
+          21.0467302
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-02",
+        "kind": "workpoint",
+        "tier_id": "L0",
+        "label": "Điểm xúc EX-02",
+        "workpoint_type": "loading",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo",
+        "equipment_id": "EX-02"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3035158,
+          21.0450721
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-03",
+        "kind": "workpoint",
+        "tier_id": "L0",
+        "label": "Điểm xúc EX-03",
+        "workpoint_type": "loading",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo",
+        "equipment_id": "EX-03"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3161736,
+          21.0434249
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-04",
+        "kind": "workpoint",
+        "tier_id": "L0",
+        "label": "Điểm xúc EX-04",
+        "workpoint_type": "loading",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo",
+        "equipment_id": "EX-04"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.2994171,
+          21.0432311
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-05",
+        "kind": "workpoint",
+        "tier_id": "L1",
+        "label": "Điểm xúc EX-05",
+        "workpoint_type": "loading",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo",
+        "equipment_id": "EX-05"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3008647,
+          21.0376271
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-06",
+        "kind": "workpoint",
+        "tier_id": "L1",
+        "label": "Điểm xúc EX-06",
+        "workpoint_type": "loading",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo",
+        "equipment_id": "EX-06"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3049607,
+          21.0354643
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-07",
+        "kind": "workpoint",
+        "tier_id": "L1",
+        "label": "Điểm xúc EX-07",
+        "workpoint_type": "loading",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo",
+        "equipment_id": "EX-07"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3083618,
+          21.0341538
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-08",
+        "kind": "workpoint",
+        "tier_id": "L1",
+        "label": "Điểm xúc EX-08",
+        "workpoint_type": "loading",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo",
+        "equipment_id": "EX-08"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3142378,
+          21.0364972
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-10",
+        "kind": "workpoint",
+        "tier_id": "L2",
+        "label": "Điểm xúc EX-10",
+        "workpoint_type": "loading",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo",
+        "equipment_id": "EX-10"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3051862,
+          21.0386222
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-11",
+        "kind": "workpoint",
+        "tier_id": "L2",
+        "label": "Điểm xúc EX-11",
+        "workpoint_type": "loading",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo",
+        "equipment_id": "EX-11"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3092854,
+          21.03667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "LP-EX-12",
+        "kind": "workpoint",
+        "tier_id": "L2",
+        "label": "Điểm xúc EX-12",
+        "workpoint_type": "loading",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo",
+        "equipment_id": "EX-12"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.3124396,
+          21.038471
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "dump_west",
+        "kind": "workpoint",
+        "tier_id": "L1",
+        "label": "Điểm đổ tải Tây (demo)",
+        "workpoint_type": "dumping",
+        "elevation_m": null,
+        "verified": false,
+        "source": "demo"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          107.2993224,
+          21.0370685
+        ]
+      }
+    }
+  ]
+}
