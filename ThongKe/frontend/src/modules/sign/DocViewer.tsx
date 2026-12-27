@@ -21,7 +21,8 @@ export default function DocViewer({ html }: { html: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [size, setSize] = useState({ width: 800, height: 500 });
   const [paper, setPaper] = useState<{ sheet: Sheet; height: number; pages: number }>({ sheet: sheetFor(A4_LANDSCAPE_PX), height: 600, pages: 1 });
-  const [mode, setMode] = useState<number | "width" | "page">("width");
+  // mặc định 100% như ảnh mẫu: tờ rất rộng mà thu vừa khung thì chữ không đọc được (cuộn ngang, hoặc bấm "Vừa trang")
+  const [mode, setMode] = useState<number | "width" | "page">(1);
   const [page, setPage] = useState(1);
   const [typed, setTyped] = useState<string | null>(null);
   const source = useMemo(() => documentHtml(html, {}, VIEWER_CSS), [html]);
