@@ -1,4 +1,5 @@
 import { buildPivot, fieldsCache, TRUNCATED, type PivotConfig, type PivotFields, type PivotLine, type PivotMeasure, type PivotRowOut, type PivotTable } from "./dynamicLogic";
+import { measureKind, roundScale } from "../reportRound";
 
 /**
  * Hai biểu theo ĐƠN VỊ dựng trên cùng khung "Báo cáo động" (2026-12-27, chủ dự án: "Chọn động Đơn vị, Ngày mưa (Có/Không), Số liệu … áp cho các
@@ -133,7 +134,7 @@ function buildCrossTab(lines: PivotLine[], cfg: PivotConfig, fields: PivotFields
 
 const num = (v: number | string | null | undefined): number | null => (v === null || v === undefined || v === "" ? null : Number(v));
 const sum = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
-const unitScale = (m: PivotMeasure): number => (/tkm$/i.test(m.id) ? 0 : m.scale);
+const unitScale = (m: PivotMeasure): number => roundScale(measureKind(m.id), m.scale);
 
 const meta = (fields: PivotFields | null, id: string): PivotMeasure => fields?.measures.find((m) => m.id === id) ?? { id, label: id, scale: 3 };
 
@@ -215,9 +216,9 @@ export function buildUnitView(all: PivotLine[], cfg: PivotConfig, fields: PivotF
 function buildOver(lines: PivotLine[], cfg: PivotConfig, fields: PivotFields | null, truncated: boolean): PivotTable {
   const m = meta(fields, cfg.measures[0] ?? "m3Excess");
   const measures: PivotMeasure[] = [
-    { id: "m3", label: m.label, scale: 2 },
+    { id: "m3", label: m.label, scale: 0 },
     { id: "norm", label: "ĐM xúc QĐ 966 (m3/ca)", scale: 0 },
-    { id: "over", label: "M3 vượt", scale: 2 },
+    { id: "over", label: "M3 vượt", scale: 0 },
   ];
   const rows: PivotRowOut[] = [];
   const grand: (number | null)[] = [null, null, null];

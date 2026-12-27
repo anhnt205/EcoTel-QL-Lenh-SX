@@ -61,7 +61,7 @@ export interface Pxvt04Layout {
   width: number;
 }
 
-const SCALE: Record<Pxvt04Measure, number> = { m3: 1, ton: 1, tkm: 0 };
+const SCALE: Record<Pxvt04Measure, number> = { m3: 0, ton: 0, tkm: 0 };
 
 /** Bố cục 4 tầng tiêu đề như Excel (hàng 5–8): Đất đá › tên nhóm 4a › mã 4a › đơn vị; Than, Tổng, Cung độ, Ca xe gộp dọc. */
 export function pxvt04Layout(): Pxvt04Layout {
@@ -98,7 +98,7 @@ export function pxvt04Layout(): Pxvt04Layout {
       c++;
     }
   }
-  for (const [key, text, scale] of [["tongtan", "Tổng tấn", 1], ["tongtkm", "Tổng Tkm", 0], ["cungdo", "Cung độ BQ (km)", 2], ["caxe", "Ca xe", 0]] as const) {
+  for (const [key, text, scale] of [["tongtan", "Tổng tấn", 0], ["tongtkm", "Tổng Tkm", 0], ["cungdo", "Cung độ BQ (km)", 3], ["caxe", "Ca xe", 0]] as const) {
     cols.push({ key, scale });
     heads.push({ text, r: 1, c, rs: 4, cs: 1 });
     c++;

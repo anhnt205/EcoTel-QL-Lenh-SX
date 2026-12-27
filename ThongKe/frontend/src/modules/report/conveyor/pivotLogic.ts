@@ -47,25 +47,25 @@ export interface PivotColumn {
 /** Thứ tự và tên cột đúng sheet mẫu (bỏ hai cột phụ "Sum of Ngày", "Sum of THANG"). */
 export const PIVOT_COLUMNS: PivotColumn[] = [
   { key: "trips", label: "Số chuyến", scale: 0 },
-  { key: "totalM3", label: "Tổng m3", scale: 1 },
-  { key: "totalTon", label: "Tổng KLVC (tấn)", scale: 1 },
+  { key: "totalM3", label: "Tổng m3", scale: 0 },
+  { key: "totalTon", label: "Tổng KLVC (tấn)", scale: 0 },
   { key: "totalTkm", label: "Tổng Tkm", scale: 0 },
-  { key: "surveyM3", label: "TĐ.Tổng m3", scale: 1 },
-  { key: "surveyTon", label: "TĐ.Tổng KLVC (tấn)", scale: 1 },
+  { key: "surveyM3", label: "TĐ.Tổng m3", scale: 0 },
+  { key: "surveyTon", label: "TĐ.Tổng KLVC (tấn)", scale: 0 },
   { key: "surveyTkm", label: "TĐ.Tổng Tkm", scale: 0 },
-  { key: "fuelCurrentNorm", label: "NLĐM hiện hành (Số Tke)", scale: 1 },
-  { key: "fuelCurrentNormAccepted", label: "Tổng NLĐM hiện hành_Ngthu", scale: 1 },
-  { key: "fuelBase", label: "NL tiêu hao theo ĐM (lít)", scale: 1 },
-  { key: "cdbq", label: "CĐBQ (km)", scale: 2 },
-  { key: "bsnlSupplementary", label: "BSNL bổ túc", scale: 1 },
-  { key: "bsnlSpntCn", label: "BSNL SPNT/CN", scale: 1 },
-  { key: "bsnlRainyDay", label: "BSNL ngày mưa", scale: 1 },
-  { key: "bsnlMud", label: "BSNL bùn", scale: 1 },
-  { key: "bsnlSpnt", label: "BSNL SPNT", scale: 1 },
-  { key: "bsnlRoda", label: "BSNL roda", scale: 1 },
+  { key: "fuelCurrentNorm", label: "NLĐM hiện hành (Số Tke)", scale: 0 },
+  { key: "fuelCurrentNormAccepted", label: "Tổng NLĐM hiện hành_Ngthu", scale: 0 },
+  { key: "fuelBase", label: "NL tiêu hao theo ĐM (lít)", scale: 0 },
+  { key: "cdbq", label: "CĐBQ (km)", scale: 3 },
+  { key: "bsnlSupplementary", label: "BSNL bổ túc", scale: 0 },
+  { key: "bsnlSpntCn", label: "BSNL SPNT/CN", scale: 0 },
+  { key: "bsnlRainyDay", label: "BSNL ngày mưa", scale: 0 },
+  { key: "bsnlMud", label: "BSNL bùn", scale: 0 },
+  { key: "bsnlSpnt", label: "BSNL SPNT", scale: 0 },
+  { key: "bsnlRoda", label: "BSNL roda", scale: 0 },
   { key: "fuelNormSeasonal", label: "ĐMNL theo mùa", scale: 1 },
-  { key: "bsnlOther", label: "BSNL khác", scale: 1 },
-  { key: "bsnlMaintenance", label: "BSNL SC, BD", scale: 1 },
+  { key: "bsnlOther", label: "BSNL khác", scale: 0 },
+  { key: "bsnlMaintenance", label: "BSNL SC, BD", scale: 0 },
 ];
 
 export interface PivotLine {
@@ -136,4 +136,4 @@ export const defaultPivotDoc = (year: number, month: number): ConveyorDoc => ({
   outTon: "",
 });
 
-export const fmtPivot = (n: number, scale: number) => n.toLocaleString("vi-VN", { minimumFractionDigits: 0, maximumFractionDigits: scale });
+export const fmtPivot = (n: number, scale: number) => n.toLocaleString("vi-VN", { minimumFractionDigits: scale === 3 ? 3 : 0, maximumFractionDigits: scale }); // scale 3 ở bảng này = Cung độ

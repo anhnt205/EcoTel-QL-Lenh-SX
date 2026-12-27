@@ -711,4 +711,4 @@ export const defaultChiTieuDoc = (year: number, month: number): ConveyorDoc => (
 });
 
 export const fmtQty = (n: number | null, unit: string) =>
-  n === null ? "" : n === 0 ? "" : n.toLocaleString("vi-VN", { minimumFractionDigits: 0, maximumFractionDigits: unit === "Km" ? 2 : unit === "Tkm" || unit === "TKm" ? 0 : 1 });
+  n === null ? "" : n === 0 ? "" : n.toLocaleString("vi-VN", { minimumFractionDigits: unit === "Km" ? 3 : 0, maximumFractionDigits: unit === "Km" ? 3 : /[%\/]/.test(unit) ? 1 : 0 });

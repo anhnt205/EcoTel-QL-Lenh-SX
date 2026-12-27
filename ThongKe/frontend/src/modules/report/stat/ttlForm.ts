@@ -104,7 +104,7 @@ const isCoalLine = (l: CrossLine) => l.cls === "Than";
 
 /** 4 ô của một khối cột: C.độ BQ (Km) = Tkm ÷ tấn, tấn đất, Sản lượng (m3 đất / tấn than), TKm. */
 export const BLOCK_HEAD = ["C.độ BQ (Km)", "tấn đất", "Sản lượng M3,Tấn", "TKm"] as const;
-export const BLOCK_SCALE = [3, 0, 1, 0] as const;
+export const BLOCK_SCALE = [3, 0, 0, 0] as const;
 
 function cellsOf(a: Agg): (number | null)[] {
   return [a.any && a.ton > 0 ? a.tkm / a.ton : null, a.any ? a.tonDat : null, a.any ? a.qty : null, a.any ? a.tkm : null];

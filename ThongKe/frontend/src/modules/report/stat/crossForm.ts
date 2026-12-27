@@ -371,7 +371,7 @@ export function headerRows(columns: CrossColumn[]): HeadCell[][] {
 }
 
 export const fmtCross = (v: number | null, scale: number): string =>
-  v === null || v === 0 ? "" : v.toLocaleString("vi-VN", { minimumFractionDigits: 0, maximumFractionDigits: scale });
+  v === null || v === 0 ? "" : v.toLocaleString("vi-VN", { minimumFractionDigits: scale === 3 ? 3 : 0, maximumFractionDigits: scale }); // scale 3 = Cung độ
 
 const isEarth = (l: CrossLine) => l.cls === "Đất";
 const isCoal = (l: CrossLine) => l.cls === "Than";
@@ -394,10 +394,10 @@ const SPEC_02A: CrossSpec = {
     const coal = cols.filter((c) => c.cls === "Than");
     const head = "Sản lượng thực hiện";
     return [
-      { h1: head, h2: "Đất đá (m3)", h3: "Tổng cộng", pick: isEarth, measure: "surveyM3", scale: 1 },
-      ...earth.map((c) => ({ h1: head, h2: "Đất đá (m3)", h3: c.col, pick: (l: CrossLine) => isEarth(l) && l.col === c.col, measure: "surveyM3", scale: 1 })),
-      { h1: head, h2: "Than (tấn)", h3: "Tổng cộng", pick: isCoal, measure: "surveyTon", scale: 1 },
-      ...coal.map((c) => ({ h1: head, h2: "Than (tấn)", h3: c.col, pick: (l: CrossLine) => isCoal(l) && l.col === c.col, measure: "surveyTon", scale: 1 })),
+      { h1: head, h2: "Đất đá (m3)", h3: "Tổng cộng", pick: isEarth, measure: "surveyM3", scale: 0 },
+      ...earth.map((c) => ({ h1: head, h2: "Đất đá (m3)", h3: c.col, pick: (l: CrossLine) => isEarth(l) && l.col === c.col, measure: "surveyM3", scale: 0 })),
+      { h1: head, h2: "Than (tấn)", h3: "Tổng cộng", pick: isCoal, measure: "surveyTon", scale: 0 },
+      ...coal.map((c) => ({ h1: head, h2: "Than (tấn)", h3: c.col, pick: (l: CrossLine) => isCoal(l) && l.col === c.col, measure: "surveyTon", scale: 0 })),
     ];
   },
   footnote: "(*) Gửi vào ngày hôm sau về Phòng Kế toán (Bộ phận thống kê).",

@@ -67,14 +67,14 @@ export function fillOutSheet(wb: ExcelJS.Workbook, sheet: OutSheet, doc: Conveyo
       put(`C${r}`, line.unit, { align: "center" });
       put(`D${r}`, line.vehicle, { align: "center" });
       put(`E${r}`, line.trips, { align: "right" }).numFmt = "#,##0";
-      put(`F${r}`, line.m3, { align: "right" }).numFmt = "#,##0.##";
+      put(`F${r}`, line.m3, { align: "right" }).numFmt = "#,##0";
       itemCells(r, false);
       ws.getCell(`H${r}`).value = { formula: `ROUND(G${r}*F${r},0)`, result: line.ton };
     } else {
       ws.mergeCells(`A${r}:C${r}`);
       put(`A${r}`, line.day, { bold: true });
       put(`E${r}`, { formula: `SUM(E${dayStart}:E${r - 1})`, result: line.trips }, { bold: true, align: "right" }).numFmt = "#,##0";
-      put(`F${r}`, { formula: `SUM(F${dayStart}:F${r - 1})`, result: line.m3 }, { bold: true, align: "right" }).numFmt = "#,##0.##";
+      put(`F${r}`, { formula: `SUM(F${dayStart}:F${r - 1})`, result: line.m3 }, { bold: true, align: "right" }).numFmt = "#,##0";
       itemCells(r, true);
       ws.getCell(`H${r}`).value = { formula: `ROUND(G${r}*F${r},0)`, result: line.ton };
       dayRows.push(r);
@@ -87,7 +87,7 @@ export function fillOutSheet(wb: ExcelJS.Workbook, sheet: OutSheet, doc: Conveyo
   put(`A${total}`, "Tổng cộng", { bold: true, align: "center" });
   const sumDays = (col: string) => (dayRows.length ? dayRows.map((x) => `${col}${x}`).join("+") : "0");
   put(`E${total}`, { formula: sumDays("E"), result: sheet.total.trips }, { bold: true, align: "right" }).numFmt = "#,##0";
-  put(`F${total}`, { formula: sumDays("F"), result: sheet.total.m3 }, { bold: true, align: "right" }).numFmt = "#,##0.##";
+  put(`F${total}`, { formula: sumDays("F"), result: sheet.total.m3 }, { bold: true, align: "right" }).numFmt = "#,##0";
   itemCells(total, true);
   ws.getCell(`H${total}`).value = { formula: `ROUND(G${total}*F${total},0)`, result: sheet.total.ton };
   put("H1", { formula: dayRows.length ? dayRows.map((x) => `H${x}`).join("+") : "0", result: sheet.lines.filter((l) => l.kind === "day").reduce((s, l) => s + l.ton, 0) }, { bold: true, align: "right" }).numFmt = "#,##0";

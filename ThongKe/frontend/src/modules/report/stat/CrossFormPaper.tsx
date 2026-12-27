@@ -47,7 +47,7 @@ const ROW_CLASS: Record<CrossRow["kind"], string> = {
 };
 
 /** Số lẻ khi hiện từng cột của bảng tổng hợp theo máy xúc: chuyến, m3, tkm đất, tấn, tkm than, tổng tkm. */
-const SUMMARY_SCALE = [0, 1, 0, 1, 0, 0];
+const SUMMARY_SCALE = [0, 0, 0, 0, 0, 0];
 
 /**
  * Ghi MỘT bảng chéo vào sheet: tiêu đề 3 tầng (TT + tên dòng gộp dọc 3 ô, các cột số theo headerRows) rồi các dòng số liệu, kẻ khung đủ n ô.
@@ -83,12 +83,12 @@ export function writeCrossTable(ws: Worksheet, table: CrossTable, rowLabel: stri
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBE5F1" } };
     }
   for (const row of table.rows) {
-    const r = ws.addRow([row.no, row.label, ...row.cells.map((v, j) => (v === null || v === 0 ? null : Number(v.toFixed(table.columns[j].scale))))]);
+    const r = ws.addRow([row.no, row.label, ...row.cells.map((v) => (v === null || v === 0 ? null : v))]);
     // kẻ khung đủ n ô: eachCell bỏ qua các ô trống ở cuối dòng nên trước đây mất đường kẻ / cột trống bên phải
     for (let c = 1; c <= n; c++) {
       const cell = r.getCell(c);
       cell.border = border;
-      if (c > 2) cell.numFmt = (table.columns[c - 3]?.scale ?? 0) > 0 ? "#,##0.0##" : "#,##0";
+      if (c > 2) cell.numFmt = (table.columns[c - 3]?.scale ?? 0) > 0 ? "#,##0.000" : "#,##0";
     }
     if (row.kind === "note") r.font = { italic: true };
     else if (row.kind !== "row") r.font = { bold: true };
@@ -120,8 +120,8 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
     headRows.push(hr.number);
     for (let c = 2; c <= 2 + EXCAVATOR_SUMMARY_HEAD.length; c++) { const cell = hr.getCell(c); cell.border = border; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBE5F1" } }; }
     for (const s of summary) {
-      const r = ws.addRow(["", s.label, ...s.cells.map((v, j) => (v ? Number(v.toFixed(SUMMARY_SCALE[j])) : null))]);
-      for (let c = 2; c <= 2 + EXCAVATOR_SUMMARY_HEAD.length; c++) { const cell = r.getCell(c); cell.border = border; if (c > 2) cell.numFmt = SUMMARY_SCALE[c - 3] > 0 ? "#,##0.0##" : "#,##0"; }
+      const r = ws.addRow(["", s.label, ...s.cells.map((v) => (v ? v : null))]);
+      for (let c = 2; c <= 2 + EXCAVATOR_SUMMARY_HEAD.length; c++) { const cell = r.getCell(c); cell.border = border; if (c > 2) cell.numFmt = SUMMARY_SCALE[c - 3] > 0 ? "#,##0.000" : "#,##0"; }
       if (s.total) r.font = { bold: true };
     }
   }

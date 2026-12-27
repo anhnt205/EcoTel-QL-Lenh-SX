@@ -70,9 +70,9 @@ export function fillMatrixSheet(wb: ExcelJS.Workbook, sheet: MatrixSheet, doc: C
     for (const l of g.lines) {
       put(`B${r}`, l.cargo);
       days.forEach((d, i) => {
-        if (l.cells[d]) put(`${col(first + i)}${r}`, l.cells[d], { align: "right" }).numFmt = "#,##0.0";
+        if (l.cells[d]) put(`${col(first + i)}${r}`, l.cells[d], { align: "right" }).numFmt = "#,##0";
       });
-      put(`${col(lastCol)}${r}`, { formula: `SUM(${col(first)}${r}:${col(lastDay)}${r})`, result: l.total }, { bold: true, align: "right" }).numFmt = "#,##0.0";
+      put(`${col(lastCol)}${r}`, { formula: `SUM(${col(first)}${r}:${col(lastDay)}${r})`, result: l.total }, { bold: true, align: "right" }).numFmt = "#,##0";
       r++;
     }
     if (g.lines.length > 1) ws.mergeCells(`A${top}:A${r - 1}`);
@@ -83,9 +83,9 @@ export function fillMatrixSheet(wb: ExcelJS.Workbook, sheet: MatrixSheet, doc: C
   put(`A${total}`, "Tổng Cộng", { bold: true, align: "center" });
   days.forEach((d, i) => {
     const c = col(first + i);
-    put(`${c}${total}`, { formula: `SUM(${c}${startData}:${c}${total - 1})`, result: sheet.dayTotals[d] ?? 0 }, { bold: true, align: "right" }).numFmt = "#,##0.0";
+    put(`${c}${total}`, { formula: `SUM(${c}${startData}:${c}${total - 1})`, result: sheet.dayTotals[d] ?? 0 }, { bold: true, align: "right" }).numFmt = "#,##0";
   });
-  put(`${col(lastCol)}${total}`, { formula: `SUM(${col(lastCol)}${startData}:${col(lastCol)}${total - 1})`, result: sheet.grandTotal }, { bold: true, align: "right" }).numFmt = "#,##0.0";
+  put(`${col(lastCol)}${total}`, { formula: `SUM(${col(lastCol)}${startData}:${col(lastCol)}${total - 1})`, result: sheet.grandTotal }, { bold: true, align: "right" }).numFmt = "#,##0";
   for (let row = HEAD; row <= total; row++) for (let c = 1; c <= lastCol; c++) ws.getCell(row, c).border = BORDER;
 
   let s = total + 3;

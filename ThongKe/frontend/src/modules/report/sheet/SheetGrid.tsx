@@ -1,7 +1,7 @@
 import { findSignSlots, type FootCell, type SheetSlot } from "./sheetSignSlots";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Minus, Plus, ScanLine } from "lucide-react";
-import { evaluator, formatValue, keyOf, noFrame, parseNumber, prepare, rawOf, strayCols, tableBox, visibleMerges, type Overrides, type SheetModel } from "./sheetModel";
+import { cellFormat, evaluator, formatValue, keyOf, noFrame, parseNumber, prepare, rawOf, strayCols, tableBox, visibleMerges, type Overrides, type SheetModel } from "./sheetModel";
 import { sheetHeadingNeed } from "./sheetHeading";
 import { NATION_LINES, ORG_LINES, placeLine } from "@/lib/paperHeading";
 import type { HeadTexts } from "./sheetPaperHead";
@@ -238,9 +238,9 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
                         style={{ font: "inherit", textAlign: css.textAlign }}
                       />
                     ) : slot ? (
-                      <span data-sign-name>{formatValue(v, rec?.[2] ? model.styles[rec[2] - 1].nf : undefined)}</span>
+                      <span data-sign-name>{formatValue(v, cellFormat(model, rr, c, rec?.[2] ? model.styles[rec[2] - 1].nf : undefined))}</span>
                     ) : (
-                      formatValue(v, rec?.[2] ? model.styles[rec[2] - 1].nf : undefined)
+                      formatValue(v, cellFormat(model, rr, c, rec?.[2] ? model.styles[rec[2] - 1].nf : undefined))
                     )}
                   </td>
                 );

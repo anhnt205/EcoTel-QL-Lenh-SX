@@ -55,12 +55,12 @@ async function exportPxvt04(layout: Pxvt04Layout, rows: Pxvt04Row[], specId: str
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBE5F1" } };
     }
   for (const row of rows) {
-    const r = ws.addRow([row.no, row.label, row.type, ...row.cells.map((v, j) => (v === null ? null : Number(v.toFixed(layout.cols[j].scale))))]);
+    const r = ws.addRow([row.no, row.label, row.type, ...row.cells]);
     if (row.kind === "sum") ws.mergeCells(r.number, 1, r.number, 2);
     for (let c = 1; c <= n; c++) {
       const cell = r.getCell(c);
       cell.border = border;
-      if (c > 3) cell.numFmt = layout.cols[c - 4].scale > 0 ? "#,##0.0##" : "#,##0";
+      if (c > 3) cell.numFmt = layout.cols[c - 4].scale > 0 ? "#,##0.000" : "#,##0";
     }
     if (row.kind !== "vehicle") r.font = { bold: true };
   }

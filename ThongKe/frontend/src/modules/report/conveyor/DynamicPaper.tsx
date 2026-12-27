@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ConveyorDoc } from "./conveyorLogic";
 import { cleanPivot, fmtPivot, type PivotTable } from "./dynamicLogic";
+import { measureKind } from "../reportRound";
 
 const TD = "border border-black px-1.5 py-0.5";
 const HL = "bg-sky-100 outline outline-2 outline-sky-400";
@@ -87,7 +88,7 @@ export default function DynamicPaper({ doc, sheet, year, month, loading, onFocus
             {sheet.rows.map((r, i) => (
               <tr key={i} className={r.kind === "leaf" ? "" : r.kind === "subtotal" ? "bg-gray-50 font-bold" : "bg-gray-100 font-bold"}>
                 {sheet.heads.map((_, c) => <td key={c} className={TD}>{r.cells[c]}</td>)}
-                {sheet.measures.map((m, c) => <td key={m.id} className={`${TD} text-right tabular-nums`}>{fmtPivot(r.values[c] ?? null, m.scale)}</td>)}
+                {sheet.measures.map((m, c) => <td key={m.id} className={`${TD} text-right tabular-nums`}>{fmtPivot(r.values[c] ?? null, m.scale, measureKind(m.id) === "distance")}</td>)}
               </tr>
             ))}
             {sheet.measures.length === 0 && <tr><td className={`${TD} text-center text-gray-500`} colSpan={Math.max(1, sheet.heads.length)}>Chưa chọn cột số liệu — thêm ở khung bên trái.</td></tr>}

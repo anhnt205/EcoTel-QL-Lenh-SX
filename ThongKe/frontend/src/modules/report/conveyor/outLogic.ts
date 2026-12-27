@@ -141,6 +141,6 @@ export const defaultOutDoc = (year: number, month: number): ConveyorDoc => {
   };
 };
 
-export const fmtTrips = (n: number) => n.toLocaleString("vi-VN");
+export const fmtTrips = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 0 });
 /** V (m³) tối đa 2 số lẻ, bỏ số 0 thừa (mẫu: 440; 308,7). */
-export const fmtVolume = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+export const fmtVolume = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 0 });

@@ -60,11 +60,11 @@ async function exportTtl(t: TtlTable, unit: string, month: number, year: number,
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBE5F1" } };
     }
   for (const row of t.rows) {
-    const r = ws.addRow([row.label, row.code, ...row.cells.map((v, j) => (v === null ? null : Number(v.toFixed(BLOCK_SCALE[j % 4]))))]);
+    const r = ws.addRow([row.label, row.code, ...row.cells]);
     for (let c = 1; c <= n; c++) {
       const cell = r.getCell(c);
       cell.border = border;
-      if (c > 2) cell.numFmt = BLOCK_SCALE[(c - 3) % 4] > 0 ? "#,##0.0##" : "#,##0";
+      if (c > 2) cell.numFmt = BLOCK_SCALE[(c - 3) % 4] > 0 ? "#,##0.000" : "#,##0";
     }
     if (row.kind === "head" || row.kind === "total") r.font = { bold: true };
   }

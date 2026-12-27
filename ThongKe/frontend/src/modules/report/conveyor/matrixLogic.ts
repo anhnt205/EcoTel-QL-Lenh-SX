@@ -115,4 +115,4 @@ export const defaultMatrixDoc = (year: number, month: number): ConveyorDoc => ({
   outTon: "",
 });
 
-export const fmtM3 = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+export const fmtM3 = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 0 });

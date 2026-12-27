@@ -14,7 +14,7 @@ const colName = (n: number) => {
   for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s;
   return s;
 };
-const numFmt = (unit: string) => (unit === "Km" ? "#,##0.00" : unit === "Tkm" || unit === "TKm" ? "#,##0" : "#,##0.0");
+const numFmt = (unit: string) => (unit === "Km" ? "#,##0.000" : /[%\/]/.test(unit) ? "#,##0.0" : "#,##0");
 
 export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc: ConveyorDoc, _year: number, month: number) {
   // vị trí cột Excel: mỗi cột của tờ chiếm span cột (nhóm số liệu nhiều cột)

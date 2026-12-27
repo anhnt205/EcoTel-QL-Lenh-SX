@@ -27,7 +27,7 @@ const DETAIL_COLS = ["Ngày", "Ca", "Số xe", "Máy xúc", "Chuyến Vận tả
 const pad = (n: number) => String(n).padStart(2, "0");
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const vn = (s: string) => s.split("-").reverse().join("/");
-const num = (n: number | null) => (n == null ? "" : n.toLocaleString("vi-VN"));
+const num = (n: number | null) => (n == null ? "" : n.toLocaleString("vi-VN", { maximumFractionDigits: 0 }));
 const pctText = (n: number | null) => (n == null ? "" : `${n.toLocaleString("vi-VN")}%`);
 const unwrap = <T,>(res: { data?: { data?: T } }): T => res.data?.data as T;
 const daysBetween = (a: string, b: string) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86_400_000) + 1;

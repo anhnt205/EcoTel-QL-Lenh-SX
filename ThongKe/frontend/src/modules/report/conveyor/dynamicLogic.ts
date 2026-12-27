@@ -1,5 +1,6 @@
 import type { ConveyorDoc } from "./conveyorLogic";
 import { defaultChiTieuDoc } from "./chiTieuLogic";
+import { measureKind, roundScale } from "../reportRound";
 
 /**
  * Báo cáo động (2026-12-13): bảng tổng hợp kiểu PivotTable trên kết quả tính sản lượng — cùng các trường của màn Báo cáo thống kê.
@@ -146,7 +147,8 @@ export function buildPivot(all: PivotLine[], cfg: PivotConfig, fields: PivotFiel
   const truncated = all.some((l) => l.keys[0] === TRUNCATED);
   const lines = all.filter((l) => l.keys[0] !== TRUNCATED);
   const dimLabel = (id: string) => fields?.dims.find((d) => d.id === id)?.label ?? id;
-  const measures: PivotMeasure[] = cfg.measures.map((id) => fields?.measures.find((m) => m.id === id) ?? { id, label: id, scale: 3 });
+  // làm tròn khi hiển thị theo quy tắc chung (reportRound.ts): số lượng nguyên, Cung độ 3 số lẻ
+  const measures: PivotMeasure[] = cfg.measures.map((id) => fields?.measures.find((m) => m.id === id) ?? { id, label: id, scale: 3 }).map((m) => ({ ...m, scale: roundScale(measureKind(m.id), m.scale) }));
   const n = cfg.rows.length;
   const ids = fetchMeasures(cfg);
   const m = ids.length;
@@ -204,5 +206,5 @@ export function buildPivot(all: PivotLine[], cfg: PivotConfig, fields: PivotFiel
   return { heads: cfg.rows.map(dimLabel), measures, rows: out, filterLines, truncated };
 }
 
-export const fmtPivot = (v: number | null, scale: number): string =>
-  v === null ? "" : v.toLocaleString("vi-VN", { minimumFractionDigits: 0, maximumFractionDigits: scale });
+export const fmtPivot = (v: number | null, scale: number, fixed = false): string =>
+  v === null ? "" : v.toLocaleString("vi-VN", { minimumFractionDigits: fixed ? scale : 0, maximumFractionDigits: scale });

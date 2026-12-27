@@ -1,4 +1,5 @@
 import { compileFormula, isErr, localFormula, type Value } from "./sheetFormula";
+import { headerKind, roundedFormat, type NumKind } from "../reportRound";
 
 export interface CellStyle {
   b?: 1; i?: 1; u?: 1; sz?: number; fc?: string; bg?: string;
@@ -215,4 +216,27 @@ export const noFrame = (model: SheetModel, style?: number): boolean => !!style &
 export function inBoxCell(model: SheetModel, r: number, c: number): boolean {
   const b = tableBox(model);
   return !!b && r >= b.top && r <= b.bottom && c >= b.left && c <= b.right;
+}
+
+const kindCache = new WeakMap<SheetModel, Map<number, NumKind>>();
+/** Loại số của từng cột theo tiêu đề bảng (ô tiêu đề sát số liệu nhất quyết định trước); cột không có dấu hiệu = số lượng. */
+function columnKinds(model: SheetModel): Map<number, NumKind> {
+  let out = kindCache.get(model);
+  if (out) return out;
+  out = new Map();
+  const top = tableBox(model)?.top ?? 1;
+  const text = new Map(model.cells.filter((x) => x[3] === "t" && x[0] >= top && x[0] < model.dataStart).map((x) => [`${x[0]},${x[1]}`, String(x[4])]));
+  for (let c = 1; c <= model.cols; c++) {
+    for (let r = model.dataStart - 1; r >= top; r--) {
+      const g = model.merges.find(([r1, c1, r2, c2]) => r >= r1 && r <= r2 && c >= c1 && c <= c2);
+      const kind = headerKind(text.get(g ? `${g[0]},${g[1]}` : `${r},${c}`) ?? "");
+      if (kind) { out.set(c, kind); break; }
+    }
+  }
+  kindCache.set(model, out);
+  return out;
+}
+/** Định dạng số của ô khi HIỆN và khi xuất Excel: vùng số liệu làm tròn theo reportRound.ts; phần đầu biểu giữ nguyên định dạng mẫu. */
+export function cellFormat(model: SheetModel, r: number, c: number, nf: string | undefined): string | undefined {
+  return r < model.dataStart ? nf : roundedFormat(nf, columnKinds(model).get(c) ?? "qty");
 }

@@ -1,7 +1,7 @@
 /** Tải xuống báo cáo "bảng tính" đúng bố cục sheet mẫu: chữ, công thức, gộp ô, khung, độ rộng cột. */
 import type * as ExcelJS from "exceljs";
 import { isErr } from "./sheetFormula";
-import { evaluator, inBoxCell, noFrame, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
+import { cellFormat, evaluator, inBoxCell, noFrame, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
 import { HEADING_ROWS, sheetHeadingNeed, shiftFormulaRows } from "./sheetHeading";
 import { MODERATE_MARGINS, NATION_LINES, ORG_LINES, placeLine, PT } from "@/lib/paperHeading";
 import { headRowCount, writeHeadExcel, type HeadTexts } from "./sheetPaperHead";
@@ -44,7 +44,8 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
       if (s.bg) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${s.bg.slice(1)}` } };
       cell.alignment = { horizontal: s.h === "fill" ? "left" : s.h, vertical: s.v === "bottom" ? "bottom" : s.v === "top" ? "top" : "middle", wrapText: !!s.w };
       if (s.bd && (!tableBox(model) || inBoxCell(model, r, c))) cell.border = { top: s.bd & 1 ? THIN : undefined, right: s.bd & 2 ? THIN : undefined, bottom: s.bd & 4 ? THIN : undefined, left: s.bd & 8 ? THIN : undefined };
-      if (s.nf) cell.numFmt = s.nf;
+      const nf = typeof v === "number" || raw.kind === "num" ? cellFormat(model, r, c, s.nf) : s.nf;
+      if (nf) cell.numFmt = nf;
     }
   }
   // mọi ô trong khung bảng đủ 4 đường kẻ (kể cả ô trống mẫu không có kiểu) — như trên màn hình
