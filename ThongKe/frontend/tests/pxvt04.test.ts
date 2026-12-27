@@ -11,15 +11,13 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
     expect(l.cols).toHaveLength(l.width - 3);
     const at = (r: number, c: number) => l.heads.find((h) => h.r === r && h.c === c);
     expect(l.heads.filter((h) => h.r === 1 && h.c <= 3).map((h) => [h.text, h.rs])).toEqual([["TT", 4], ["Số hiệu xe", 4], ["Chủng loại xe", 4]]);
-    expect([at(2, 4)!.text, at(2, 4)!.cs, at(3, 4)!.text, at(4, 4)!.text, at(4, 5)!.text, at(4, 6)!.text]).toEqual(["Đất HSB", 3, "Dat HSB", "m3", "tấn", "Tkm"]);
-    // Đất ướt CN chỉ có m3, tấn như Excel
-    const uotCn = l.heads.find((h) => h.r === 2 && h.text === "Đất ướt CN")!;
-    expect(uotCn.cs).toBe(2);
-    // các tầng 3 và 4 phủ đủ mọi cột số của nhóm đất, than
-    const covered = (r: number) => new Set(l.heads.filter((h) => h.r === r).flatMap((h) => Array.from({ length: h.cs }, (_, i) => h.c + i)));
-    expect(covered(4).size).toBeGreaterThanOrEqual(l.width - 3 - 4);
-    expect(l.heads.find((h) => h.text === "Đất đá")!.cs).toBeGreaterThan(30);
-    expect(l.heads.slice(-4).map((h) => [h.text, h.rs])).toEqual([["Tổng tấn", 4], ["Tổng Tkm", 4], ["Cung độ BQ (km)", 4], ["Ca xe", 4]]);
+    expect([at(2, 4)!.text, at(2, 4)!.cs, at(3, 4)!.text, at(4, 4)!.text, at(4, 5)!.text]).toEqual(["Đất HSB", 2, "Dat HSB", "m3", "Tkm"]);
+    // đúng phần hiện của Excel: đất chỉ m3 + Tkm, ẩn "đất đá trôi" và "Tổng tấn"
+    expect(l.heads.filter((h) => h.r === 3).map((h) => h.text)).not.toContain("D.troi");
+    expect(l.heads.find((h) => h.r === 2 && h.text === "Đất ướt CN")!.cs).toBe(2);
+    expect(l.cols.filter((c) => c.measure === "ton").map((c) => c.key)).toEqual(["ThanSX", "ThanCN"]);
+    expect(l.heads.find((h) => h.text === "Đất đá")!.cs).toBe(24);
+    expect(l.heads.slice(-3).map((h) => [h.text, h.rs])).toEqual([["Tổng Tkm", 4], ["Cung độ BQ (km)", 4], ["Ca xe", 4]]);
   });
 
   it("mỗi số xe một dòng phẳng; Cộng:, Tổng và từng chủng loại xe ở dưới; số TĐ dùng độ đo surveyM3/Ton/Tkm", () => {
@@ -45,7 +43,7 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
       const v106 = rows[0].cells;
       expect([v106[idx("Dat HSB", "m3")], v106[idx("PCMB", "m3")], v106[idx("tongdat", "m3")]]).toEqual([10, 5, 15]);
       const tot = rows[4].cells;
-      expect([tot[idx("tongdat", "m3")], tot[idx("ThanSX", "ton")], tot[idx("tongtan")], tot[idx("tongtkm")]]).toEqual([115, 70, 369, 1450]);
+      expect([tot[idx("tongdat", "m3")], tot[idx("ThanSX", "ton")], tot[idx("tongtkm")]]).toEqual([115, 70, 1450]);
       expect(tot[idx("cungdo")]).toBeCloseTo(1450 / 369, 6);
       expect(tot[idx("caxe")]).toBeNull();
       expect(rows[3].cells).toEqual(rows[4].cells);
@@ -63,9 +61,11 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
     const { layout, rows } = buildPxvt04(lines, ["totalM3", "totalTon", "totalTkm"]);
     const idx = (key: string, measure: string) => layout.cols.findIndex((c) => c.key === key && c.measure === measure);
     const v = rows[0].cells;
-    expect((["m3", "ton", "tkm"] as const).map((m) => v[idx("Dat HSB", m)])).toEqual([100, 260, 1100]);
-    expect((["m3", "ton", "tkm"] as const).map((m) => v[idx("Dat.CN", m)])).toEqual([65, 167, 400]);
-    expect((["m3", "ton", "tkm"] as const).map((m) => v[idx("tongdat", m)])).toEqual([165, 427, 1500]);
+    expect((["m3", "tkm"] as const).map((m) => v[idx("Dat HSB", m)])).toEqual([100, 1100]);
+    expect((["m3", "tkm"] as const).map((m) => v[idx("Dat.CN", m)])).toEqual([65, 400]);
+    expect((["m3", "tkm"] as const).map((m) => v[idx("tongdat", m)])).toEqual([165, 1500]);
+    // cung độ vẫn chia cho tổng tấn (kể cả cột tấn ẩn)
+    expect(v[layout.cols.findIndex((c) => c.key === "cungdo")]).toBeCloseTo(1500 / 427, 6);
   });
 
   it("Ca xe theo Báo cáo Ca xe: mỗi (ngày, ca) có chuyến là 1 ca; dòng Cộng và chủng loại cộng theo xe", () => {

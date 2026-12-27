@@ -82,6 +82,7 @@ public class PivotBuilderService {
             // 2026-12-23 (chủ dự án): "báo cáo động bạn đổ ra theo Mã chủng loại hàng" — báo cáo động dùng chiều này thay cho tên (tên vẫn giữ cho các biểu KT)
             new Dim("cargoTypeCode", "Mã chủng loại hàng", "COALESCE(ct.code, '')"),
             new Dim("vehicle", "Số xe", "COALESCE(v.code, '')"),
+            new Dim("vehicleName", "Số hiệu xe", "COALESCE(v.name, '')"),
             new Dim("loadLevel", "Tải trọng", LOAD_LEVEL),
             new Dim("product", "Sản phẩm nghiệm thu (SP N/thu; Công nghệ)", "COALESCE(pr.acceptance_product, '')"),
             new Dim("class", "Phân loại (Đất / Than)", CLASS),

@@ -19,7 +19,9 @@ const TITLE: Record<string, string> = {
   "KT-04A": "BÁO CÁO KHỐI LƯỢNG VẬN CHUYỂN - SỐ THỐNG KÊ",
   "04B": "BÁO CÁO KHỐI LƯỢNG NGHIỆM THU VẬN CHUYỂN - SỐ TRẮC ĐỊA",
 };
-const FORM_CODE: Record<string, string> = { "KT-04A": "Mẫu 04A", "04B": "Mẫu 04B" };
+const FORM_CODE: Record<string, string> = { "KT-04A": "Mẫu 4a", "04B": "Mẫu 4b" };
+/** Ô đơn vị của Excel ghi "VT1" (không có chữ PX). */
+const unitLabelOf = (unit: string) => (unit ? unit.replace(/^PX(?=VT)/i, "") : "Tất cả");
 
 async function exportPxvt04(layout: Pxvt04Layout, rows: Pxvt04Row[], specId: string, unit: string, period: string, file: string) {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
@@ -27,7 +29,7 @@ async function exportPxvt04(layout: Pxvt04Layout, rows: Pxvt04Row[], specId: str
   const ws = wb.addWorksheet(specId === "04B" ? "STĐ" : "STK");
   const n = layout.width;
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
-  // dòng 1: tiêu đề lớn; dòng 2: kỳ báo cáo; dòng 3: PXVT bên trái, mã mẫu bên phải (như Excel)
+  // dòng 1: tiêu đề lớn; dòng 2: kỳ báo cáo; dòng 3, 4: đơn vị và mã mẫu (như Excel)
   ws.mergeCells(1, 1, 1, n);
   ws.getCell(1, 1).value = TITLE[specId];
   ws.getCell(1, 1).font = { bold: true, size: 16 };
@@ -37,9 +39,8 @@ async function exportPxvt04(layout: Pxvt04Layout, rows: Pxvt04Row[], specId: str
   ws.getCell(2, 1).alignment = { horizontal: "center" };
   ws.getCell(3, 2).value = unit;
   ws.getCell(3, 2).font = { bold: true };
-  ws.mergeCells(3, n - 1, 3, n);
-  ws.getCell(3, n - 1).value = FORM_CODE[specId];
-  ws.getCell(3, n - 1).font = { bold: true };
+  ws.getCell(4, 2).value = FORM_CODE[specId];
+  ws.getCell(4, 2).font = { bold: true };
   const top = 5; // hàng tiêu đề 5–8, dữ liệu từ hàng 9
   for (const h of layout.heads) {
     const cell = ws.getCell(top + h.r - 1, h.c);
@@ -60,7 +61,7 @@ async function exportPxvt04(layout: Pxvt04Layout, rows: Pxvt04Row[], specId: str
     for (let c = 1; c <= n; c++) {
       const cell = r.getCell(c);
       cell.border = border;
-      if (c > 3) cell.numFmt = layout.cols[c - 4].scale > 0 ? "#,##0.000" : "#,##0";
+      if (c > 3) cell.numFmt = layout.cols[c - 4].scale > 0 ? "#,##0.00" : "#,##0";
     }
     if (row.kind !== "vehicle") r.font = { bold: true };
   }
@@ -92,7 +93,7 @@ export default function Pxvt04Paper({ specId, defaultUnit = "" }: { specId: stri
   // cột Ca xe lấy theo Báo cáo Ca xe sản xuất (xe × ngày × ca, cùng bộ lọc PXVT)
   const shifts = useQuery({
     queryKey: ["stat-form-shifts", year, month, filters],
-    queryFn: () => conveyorService.dynamicRows(year, month, { rows: ["vehicle", "day", "shift"], filters, measures: ["tripCount"] }),
+    queryFn: () => conveyorService.dynamicRows(year, month, { rows: [spec.rowDim, "day", "shift"], filters, measures: ["tripCount"] }),
     staleTime: 30_000,
   });
   const loading = rows.isLoading || shifts.isLoading;
@@ -102,7 +103,7 @@ export default function Pxvt04Paper({ specId, defaultUnit = "" }: { specId: stri
   }, [spec, rows.data, shifts.data]);
   const { layout, rows: body } = built;
   const period = `THÁNG ${pad(month)} NĂM ${year}`;
-  const unitText = unit || "Tất cả";
+  const unitText = unitLabelOf(unit);
   const heads = [1, 2, 3, 4].map((r) => layout.heads.filter((h) => h.r === r));
   const fmt = (r: Pxvt04Row, j: number) => fmtCross(r.cells[j], layout.cols[j].scale);
 
@@ -140,9 +141,9 @@ export default function Pxvt04Paper({ specId, defaultUnit = "" }: { specId: stri
         <div ref={paperRef} className="mx-auto border bg-white px-6 py-6 text-[11pt] text-black shadow-md" style={{ width: Math.max(900, 330 + layout.cols.length * 74), fontFamily: "'Times New Roman', serif" }}>
           <div className="text-center text-[16pt] font-bold">{TITLE[specId]}</div>
           <div className="text-center">{period}</div>
-          <div className="mb-2 flex justify-between font-bold">
-            <span>{unitText}</span>
-            <span>{FORM_CODE[specId]}</span>
+          <div className="mb-2 font-bold">
+            <div>{unitText}</div>
+            <div>{FORM_CODE[specId]}</div>
           </div>
           {loading ? (
             <div className="py-10 text-center text-slate-500">Đang tải…</div>

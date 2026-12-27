@@ -363,10 +363,10 @@ function pxvt04Spec(survey: boolean): CrossSpec {
     id: survey ? "04B" : "KT-04A",
     formCode: survey ? "Mẫu 04B" : "Mẫu 04A",
     title: survey ? "BÁO CÁO KHỐI LƯỢNG NGHIỆM THU VẬN CHUYỂN - SỐ TRẮC ĐỊA" : "BÁO CÁO KHỐI LƯỢNG VẬN CHUYỂN - SỐ THỐNG KÊ",
-    rowLabel: "Số xe",
+    rowLabel: "Số hiệu xe",
     // cột "Chủng loại xe" của Excel là chủng loại _ nhóm hạng (CAT773E_C, CAT777_A…); các dòng cộng cuối biểu tách theo đúng nhóm đó
     groupDim: "vehicleTypeRankGroupKey",
-    rowDim: "vehicle",
+    rowDim: "vehicleName",
     splitClass: true,
     colDim: "product",
     extraDims: ["clh4a"],

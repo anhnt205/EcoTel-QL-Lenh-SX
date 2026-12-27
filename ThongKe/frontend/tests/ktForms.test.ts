@@ -135,7 +135,7 @@ describe("crossForm: trường phụ + cột tính thêm + nhãn", () => {
 
   it("biểu cũ không đổi: 02A vẫn cùng trường gửi máy chủ", () => {
     expect(crossDims(CROSS_SPECS["02A"])).toEqual(["excavator", "class", "product"]);
-    expect(crossDims(KT_SPECS["04B"])).toEqual(["vehicleTypeRankGroupKey", "vehicle", "class", "product", "clh4a"]);
+    expect(crossDims(KT_SPECS["04B"])).toEqual(["vehicleTypeRankGroupKey", "vehicleName", "class", "product", "clh4a"]);
   });
 });
 
