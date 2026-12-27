@@ -16,9 +16,9 @@ export const MIN_GAP = 20; // giãn cách tối thiểu giữa hai xe cùng làn
 const SLOT_GAP = MIN_GAP + 4;
 const ACCEL = 30; // px/s²
 const DECEL = 38;
-export const SPEED_EMPTY = 44; // px/s demo
-export const SPEED_LOADED = 34;
-const SPEED_YARD = 20;
+export const SPEED_EMPTY = 12; // px/s (rất chậm, mắt theo dõi được)
+export const SPEED_LOADED = 9;
+const SPEED_YARD = 6;
 export const EXC_OFFSET = 15; // máy xúc đứng lệch về phía trái đường (px) so với điểm xúc
 /** Số vị trí đổ tải tại điểm đổ chung — THAM SỐ DEMO. Gói gốc mô tả 1 slot; với 24 xe và 12 máy xúc, 1 slot (30 s/xe) làm gần như mọi xe xếp hàng chờ đổ. Đặt 1 để về đúng gói gốc. */
 export const DUMP_BAYS = 6;
