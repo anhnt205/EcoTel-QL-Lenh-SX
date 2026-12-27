@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { useTwinBoard, useTwinThongke } from '../../useTwin';
 import { bindIdentities, buildInfoRows, InfoInput, titleOf } from './perspIdentity';
 import type { TkVehicleData, TwinDevice } from '../../twinTypes';
-import { layoutLabels, LabelCand } from '../demoLabels';
+import { layoutLabelsBump, LabelCand } from '../demoLabels';
 import { BG_URL, depthScale, DEPOT, DUMP, IMG_H, IMG_W, PEDGES, pnodeById, TIER_COLOR, TIER_NAME } from './perspModel';
 import { advanceSim, BAY_POS, createPerspSim, DUMP_BAYS, EXC_OFFSET, PExc, PSim, PTruck, recallToDepot, resumeShift, serviceOrder, STATE_COLOR, STATE_LABEL, TruckState } from './perspSim';
 
@@ -408,27 +408,37 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
             // nhãn: ngắn ở toàn cảnh, bố trí không chồng nhau
             if (f.labels) {
                 ctx.font = `600 10.5px ${MONO}`;
-                const cands: (LabelCand & { text: string; color: string })[] = [];
+                const cands: (LabelCand & { text: string; color: string; bump?: number })[] = [];
                 const zoomed = view.s > homeScale() * 1.9;
                 ents.forEach((e) => {
                     const isSel = e.hl === 'sel';
-                    const show = isSel || e.hl === 'rel' || e.kind === 'excavator' || (zoomed && e.kind === 'truck' && !e.arrow) || !!e.arrow || (e.kind !== 'truck' && zoomed) || L.hover === e.key;
+                    const show = isSel || e.hl === 'rel' || e.kind === 'excavator' || e.kind === 'truck' || zoomed || L.hover === e.key;
                     if (!show) return;
                     const text = titleOf(identRef.current, e.id);
                     const w = ctx.measureText(text).width + 8;
-                    cands.push({ key: e.key, x: e.sx, y: e.sy - (e.arrow ? 21 : e.hPx * 0.92), w, h: 15, prio: isSel ? 10 : L.hover === e.key ? 9 : e.hl === 'rel' ? 6 : e.kind === 'excavator' ? 5 : e.arrow ? 3 : 1, text, color: e.color });
+                    cands.push({ key: e.key, x: e.sx, y: e.sy - (e.arrow ? 21 : e.hPx * 0.92), w, h: 15, bump: e.kind === 'truck' ? 3 : 0, prio: isSel ? 10 : L.hover === e.key ? 9 : e.hl === 'rel' ? 6 : e.kind === 'excavator' ? 5 : e.arrow ? 3 : 1, text, color: e.color });
                 });
                 const yard = pnodeById.get(DEPOT)!;
                 [
                     { key: 'yard', text: 'BÃI KHO', x: view.tx + yard.x * view.s, y: view.ty + (yard.y - 26) * view.s, color: '#94a3b8' },
                     { key: 'dump', text: 'ĐIỂM ĐỔ', x: dp.x, y: dp.y - 11 * Math.max(0.8, view.s), color: '#e879f9' },
                 ].forEach((p) => cands.push({ key: p.key, x: p.x, y: p.y, w: ctx.measureText(p.text).width + 8, h: 15, prio: 3, text: p.text, color: p.color }));
-                const ok = layoutLabels(cands, { w: W, h: H }, shown);
-                shown = ok;
+                const ok = layoutLabelsBump(cands, { w: W, h: H }, shown);
+                shown = new Set(ok.keys());
                 cands.forEach((c) => {
-                    if (!ok.has(c.key)) return;
+                    const dy = ok.get(c.key);
+                    if (dy === undefined) return;
                     const x = Math.round(c.x - c.w / 2);
-                    const y = Math.round(c.y - c.h);
+                    const y = Math.round(c.y + dy - c.h);
+                    if (dy < 0) {
+                        // nhãn bị đẩy lên: nối bằng đường mảnh về thiết bị
+                        ctx.beginPath();
+                        ctx.moveTo(c.x, y + c.h);
+                        ctx.lineTo(c.x, c.y);
+                        ctx.lineWidth = 1;
+                        ctx.strokeStyle = c.color;
+                        ctx.stroke();
+                    }
                     ctx.fillStyle = 'rgba(6,16,28,.82)';
                     ctx.beginPath();
                     ctx.roundRect(x, y, c.w, c.h, 4);
