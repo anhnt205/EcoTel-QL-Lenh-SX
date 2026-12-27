@@ -84,6 +84,40 @@ class QuickProductionServiceTest {
     }
 
     @Test
+    void quickFuelIsOneRowPerReportWithSettleAndDifference() {
+        // 2026-12-27 "Nhiên liệu nhanh": một phiếu 2 chuyến → 1 dòng; quyết toán = ĐM + BSNL; chênh lệch = tiêu thụ − quyết toán
+        LocalDate d = LocalDate.of(2026, 12, 3);
+        TransportReportTrip a = trip(1, d, 1, "106", 2);
+        TransportReportTrip b = trip(2, d, 1, "106", 3);
+        b.setTransportReport(a.getTransportReport());
+        a.getTransportReport().setFuelBeginning(300.0);
+        a.getTransportReport().setFuelReceived(200.0);
+        a.getTransportReport().setFuelEnding(250.0);
+        a.getTransportReport().recalculateFuelUsed();
+        TransportReportTrip noFuel = trip(3, d, 2, "107", 4);
+        when(base.calculate(any())).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX").build());
+        when(matrix.getGridAt(anyString(), any())).thenReturn(MatrixGridResponse.builder().code("DMNL").build());
+        when(fuel.calculate(any(), any(), any(), any())).thenReturn(FuelResult.builder()
+                .baseConsumption(new BigDecimal("100")).totalBeforeAdjustment(new BigDecimal("110")).build());
+
+        QuickProductionService.FuelSheet r = service.computeTransportFuel(List.of(a, b, noFuel));
+
+        assertEquals(2, r.rows().size());
+        QuickProductionService.FuelRow first = r.rows().get(0);
+        assertEquals(5, first.trips());
+        assertEquals(0, first.fuelUsed().compareTo(new BigDecimal("250")));
+        assertEquals(0, first.fuel().compareTo(new BigDecimal("200")));
+        assertEquals(0, first.fuelSettle().compareTo(new BigDecimal("220")));
+        assertEquals(0, first.fuelDiff().compareTo(new BigDecimal("30")));
+        assertNull(first.issue());
+        // phiếu chưa khai nhiên liệu: vẫn có định mức, bị báo, chênh lệch = 0 − quyết toán
+        assertNull(r.rows().get(1).fuelUsed());
+        assertEquals(0, r.rows().get(1).fuelDiff().compareTo(new BigDecimal("-110")));
+        assertEquals(QuickProductionService.NO_FUEL_ENTERED, r.rows().get(1).issue());
+        assertEquals(1, r.failedTrips());
+    }
+
+    @Test
     void shiftVehicleGoesToEarliestEnteredTripNotListOrder() {
         // 2026-12-07 "làm giống excel": số 1 ở chuyến NHẬP ĐẦU TIÊN (id nhỏ nhất) của (ngày, ca, xe), dù danh sách trả về lộn xộn
         LocalDate d = LocalDate.of(2026, 12, 3);

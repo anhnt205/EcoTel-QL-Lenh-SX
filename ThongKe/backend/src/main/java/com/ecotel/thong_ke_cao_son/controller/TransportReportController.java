@@ -83,6 +83,14 @@ public class TransportReportController {
         return ApiResponse.success(quickProductionService.transport(fromDate, toDate));
     }
 
+    /** Tab "Nhiên liệu" của Nhập liệu Vận tải — nhiên liệu nhanh theo phiếu đã nhập (2026-12-27). */
+    @GetMapping("/quick-fuel")
+    public ApiResponse<com.ecotel.thong_ke_cao_son.service.production.QuickProductionService.FuelSheet> quickFuel(
+            @RequestParam(required = false) LocalDate fromDate,
+            @RequestParam(required = false) LocalDate toDate) {
+        return ApiResponse.success(quickProductionService.transportFuel(fromDate, toDate));
+    }
+
     /** Nhiên liệu thực tế từng xe chở, máy xúc theo phiếu (tối đa 93 ngày một lần) — cho Quản lý tài sản. Xem FuelUsageService. */
     @GetMapping("/fuel-usage")
     public ApiResponse<com.ecotel.thong_ke_cao_son.service.production.FuelUsageService.Result> fuelUsage(

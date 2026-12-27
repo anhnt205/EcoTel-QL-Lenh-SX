@@ -43,7 +43,10 @@ public class UserUiLayoutController {
             // 2026-12-18: thứ tự cột các bảng tab Sản lượng (kéo thả) theo tài khoản
             Map.entry("quick-transport-pivot", "transport-reports"), Map.entry("quick-transport-trips", "transport-reports"),
             Map.entry("quick-mining-pivot", "excavation-reports"), Map.entry("quick-mining-trips", "excavation-reports"),
-            Map.entry("quick-sangTuyen-pivot", "entry-sang-tuyen"), Map.entry("quick-sangTuyen-trips", "entry-sang-tuyen"));
+            Map.entry("quick-sangTuyen-pivot", "entry-sang-tuyen"), Map.entry("quick-sangTuyen-trips", "entry-sang-tuyen"),
+            // 2026-12-27: tab Nhiên liệu nhanh — thiếu khoá thì PUT bị 400, thứ tự cột không lưu được
+            Map.entry("quick-transportFuel-pivot", "transport-reports"), Map.entry("quick-transportFuel-trips", "transport-reports"),
+            Map.entry("quick-miningFuel-pivot", "excavation-reports"), Map.entry("quick-miningFuel-trips", "excavation-reports"));
     static final int MAX_LEN = 10_000;
 
     /** Chỉ để kiểm JSON hợp lệ. Tự tạo — ứng dụng KHÔNG có bean ObjectMapper (Jackson 2) để tiêm: tiêm vào làm backend không

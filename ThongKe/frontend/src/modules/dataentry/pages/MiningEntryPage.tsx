@@ -351,7 +351,7 @@ export const MiningEntryPage: React.FC = () => {
         // 2026-12-19 (chủ dự án: "cho hàng thêm mới lên trên cùng như các UI khác"): bộ nút chung của 2 bảng đặt ở đầu trang, ẩn khi xem Sản lượng.
         // Thêm mới / Tải lên / Tải xuống chọn bảng; Chỉnh sửa / Xóa theo bảng đang chọn dòng.
         actionsSlot={
-          tab === "san-luong" ? undefined : (
+          tab !== "bao-chuyen" ? undefined : (
             <EntryActionBar
               addActions={[
                 { label: "Thêm mới báo chuyến", onClick: handleAddNew },
@@ -382,7 +382,8 @@ export const MiningEntryPage: React.FC = () => {
       {/* 2026-12-06: 2 tab Báo chuyến | Sản lượng — Báo chuyến chỉ ẨN khi xem Sản lượng (giữ bộ lọc, vị trí cuộn) */}
       <EntryTabs value={tab} onChange={setTab} />
       {tab === "san-luong" && <QuickProductionView side="mining" />}
-      <div className={tab === "san-luong" ? "hidden" : "space-y-6"}>
+      {tab === "nhien-lieu" && <QuickProductionView key="fuel" side="miningFuel" />}
+      <div className={tab !== "bao-chuyen" ? "hidden" : "space-y-6"}>
 
       {/* ══ FILTER BAR ═══════════════════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">

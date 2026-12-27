@@ -9,7 +9,7 @@
  * dòng báo chuyến đã tính) ở `quickProductionService.fetchRows`; lọc, gom nhóm, cộng tổng do file này làm.
  */
 
-export type QuickSide = "transport" | "mining" | "sangTuyen";
+export type QuickSide = "transport" | "mining" | "sangTuyen" | "transportFuel" | "miningFuel";
 
 /** Một dòng số liệu đã tính (một chuyến). Trường chữ = giá trị để LỌC / GOM; trường số = giá trị để CỘNG. */
 export interface QuickProductionRow {
@@ -72,6 +72,15 @@ export interface QuickProductionRow {
   tonQa?: number | null;
   /** Tấn (TT) — Sàng tuyển tiêu thụ */
   tonTt?: number | null;
+  // Nhiên liệu nhanh (2026-12-27), lít — một dòng = một phiếu (ngày, ca, xe / máy xúc); `fuel` = tiêu hao theo ĐM
+  fuelStart?: number | null;
+  fuelReceived?: number | null;
+  fuelEnd?: number | null;
+  fuelUsed?: number | null;
+  /** NL quyết toán = ĐM + các khoản BSNL */
+  fuelSettle?: number | null;
+  /** tiêu thụ − quyết toán */
+  fuelDiff?: number | null;
 }
 
 /** Trường để lọc / gom nhóm (gồm cả THÁNG và NGÀY suy từ `date`). */
@@ -99,7 +108,7 @@ export type DimKey =
   | "densityQa"
   | "densityNoQa";
 
-export type MeasureKey = "trips" | "shiftVehicles" | "m3" | "ton" | "tkm" | "fuel" | "tonQa" | "tonTt";
+export type MeasureKey = "trips" | "shiftVehicles" | "m3" | "ton" | "tkm" | "fuel" | "tonQa" | "tonTt" | "fuelStart" | "fuelReceived" | "fuelEnd" | "fuelUsed" | "fuelSettle" | "fuelDiff";
 
 export const DIM_LABEL: Record<DimKey, string> = {
   // tên ô lọc theo chủ dự án (2026-12-06)
@@ -143,6 +152,12 @@ export const MEASURES: Record<MeasureKey, MeasureDef> = {
   fuel: { key: "fuel", label: "NL tiêu hao theo ĐM (lít)", scale: 0 },
   tonQa: { key: "tonQa", label: "Tổng tấn (QA)", scale: 3 },
   tonTt: { key: "tonTt", label: "Tấn (TT)", scale: 3 },
+  fuelStart: { key: "fuelStart", label: "NL tồn đầu", scale: 0 },
+  fuelReceived: { key: "fuelReceived", label: "NL lĩnh", scale: 0 },
+  fuelEnd: { key: "fuelEnd", label: "NL tồn cuối", scale: 0 },
+  fuelUsed: { key: "fuelUsed", label: "NL tiêu thụ", scale: 0 },
+  fuelSettle: { key: "fuelSettle", label: "Tổng NL quyết toán (xe)", scale: 0 },
+  fuelDiff: { key: "fuelDiff", label: "Chênh lệch", scale: 0 },
 };
 
 export interface SideConfig {
@@ -156,6 +171,8 @@ export interface SideConfig {
   /** khung xem chuyến: các cột đứng đầu (trước cột số) và các cột còn lại (sau cột số) */
   detailLead: DimKey[];
   detailRest: DimKey[];
+  /** bảng nhiên liệu: mỗi dòng là một phiếu (không phải một chuyến) */
+  fuelSheet?: boolean;
 }
 
 /** Bố cục theo đúng 2 PivotTable chủ dự án gửi. */
@@ -190,6 +207,25 @@ export const SIDE_CONFIG: Record<QuickSide, SideConfig> = {
     measures: ["trips", "m3", "tonQa", "tonTt"],
     detailLead: ["day", "shift", "vehicleCode"],
     detailRest: ["entryType", "excavator", "deviceManager", "pxvt", "vehicleTypeRank", "area", "cargoType", "fromPoint", "toPoint", "model", "densityQa", "densityNoQa"],
+  },
+  // 2026-12-27 (chủ dự án: "Nhiên liệu nhanh giống Sản lượng nhanh… cũng lọc nhanh giống Sản lượng"), mẫu PivotTable theo Số xe
+  transportFuel: {
+    title: "NHIÊN LIỆU NHANH — VẬN TẢI",
+    filters: ["year", "month", "day", "shift", "pxvt", "vehicleTypeRank", "vehicleCode"],
+    groupBy: "vehicleCode",
+    measures: ["trips", "fuelStart", "fuelReceived", "fuelEnd", "fuelUsed", "fuel", "fuelSettle", "fuelDiff"],
+    detailLead: ["day", "shift", "vehicleCode"],
+    detailRest: ["pxvt", "vehicleTypeRank"],
+    fuelSheet: true,
+  },
+  miningFuel: {
+    title: "NHIÊN LIỆU NHANH — KHAI THÁC",
+    filters: ["year", "month", "day", "shift", "deviceManager", "excavator", "receivingFloor"],
+    groupBy: "excavator",
+    measures: ["trips", "fuelStart", "fuelReceived", "fuelEnd", "fuelUsed"],
+    detailLead: ["day", "shift", "excavator"],
+    detailRest: ["deviceManager", "receivingFloor"],
+    fuelSheet: true,
   },
 };
 
@@ -236,7 +272,7 @@ export interface PivotLine {
   count: number;
 }
 
-const zero = (): Record<MeasureKey, number> => ({ trips: 0, shiftVehicles: 0, m3: 0, ton: 0, tkm: 0, fuel: 0, tonQa: 0, tonTt: 0 });
+const zero = (): Record<MeasureKey, number> => ({ trips: 0, shiftVehicles: 0, m3: 0, ton: 0, tkm: 0, fuel: 0, tonQa: 0, tonTt: 0, fuelStart: 0, fuelReceived: 0, fuelEnd: 0, fuelUsed: 0, fuelSettle: 0, fuelDiff: 0 });
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 /** Ký tự nối các giá trị của khoá nhóm khi gom theo NHIỀU trường (không bao giờ xuất hiện trong dữ liệu). */
@@ -330,6 +366,8 @@ const ENTRY_ORDER: Record<QuickSide, DimKey[]> = {
   transport: ["year", "month", "day", "shift", "area", "excavator", "receivingPoint", "receivingFloor", "unloadingFloor", "unloadingPoint", "cargoType", "kind", "vehicleCode", "vehicleTypeRank", "pxvt", "deviceManager"],
   mining: ["year", "month", "day", "shift", "excavator", "area", "receivingPoint", "receivingFloor", "unloadingPoint", "cargoType", "kind", "vehicleCode", "vehicleTypeRank", "pxvt", "deviceManager"],
   sangTuyen: [],
+  transportFuel: ["year", "month", "day", "shift", "vehicleCode", "vehicleTypeRank", "pxvt"],
+  miningFuel: ["year", "month", "day", "shift", "excavator", "receivingFloor", "deviceManager"],
 };
 
 /** Sắp các trường gom theo thứ tự mặc định của bảng nhập liệu (trường không có trong mẫu xếp cuối theo thứ tự ô lọc). */

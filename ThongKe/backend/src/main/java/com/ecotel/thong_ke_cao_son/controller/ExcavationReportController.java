@@ -68,6 +68,14 @@ public class ExcavationReportController {
         return ApiResponse.success(quickProductionService.mining(fromDate, toDate));
     }
 
+    /** Tab "Nhiên liệu" của Nhập liệu Khai thác — nhiên liệu máy xúc theo phiếu đã nhập (2026-12-27). */
+    @GetMapping("/quick-fuel")
+    public ApiResponse<com.ecotel.thong_ke_cao_son.service.production.QuickProductionService.FuelSheet> quickFuel(
+            @RequestParam(required = false) java.time.LocalDate fromDate,
+            @RequestParam(required = false) java.time.LocalDate toDate) {
+        return ApiResponse.success(quickProductionService.miningFuel(fromDate, toDate));
+    }
+
     /**
      * Tính trước các cột tự tính của các dòng đang nhập (chưa lưu) — form Khai thác theo Phân loại (2026-11-30).
      * Quyền đọc (r): không ghi gì vào CSDL.

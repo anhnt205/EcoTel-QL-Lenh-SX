@@ -1,5 +1,5 @@
 import { useSearchParams } from "react-router-dom";
-import { FileSpreadsheet, BarChart3 } from "lucide-react";
+import { FileSpreadsheet, BarChart3, Fuel } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -7,17 +7,18 @@ import { cn } from "@/lib/utils";
  * tôi, 1 tab là Báo chuyến (màn hiện tại), 1 tab là Sản lượng"). Tab nằm trên địa chỉ trang (`?tab=san-luong`) — tải lại
  * trang / gửi đường dẫn vẫn đúng tab; tab Báo chuyến chỉ bị ẨN khi xem Sản lượng (giữ bộ lọc, vị trí cuộn).
  */
-export type EntryTab = "bao-chuyen" | "san-luong";
+export type EntryTab = "bao-chuyen" | "san-luong" | "nhien-lieu";
 
 export function useEntryTab(): [EntryTab, (t: EntryTab) => void] {
   const [params, setParams] = useSearchParams();
-  const tab: EntryTab = params.get("tab") === "san-luong" ? "san-luong" : "bao-chuyen";
+  const picked = params.get("tab");
+  const tab: EntryTab = picked === "san-luong" || picked === "nhien-lieu" ? picked : "bao-chuyen";
   const setTab = (t: EntryTab) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (t === "san-luong") next.set("tab", t);
-        else next.delete("tab");
+        if (t === "bao-chuyen") next.delete("tab");
+        else next.set("tab", t);
         return next;
       },
       { replace: true },
@@ -28,11 +29,12 @@ export function useEntryTab(): [EntryTab, (t: EntryTab) => void] {
 const TABS: { key: EntryTab; label: string; icon: typeof FileSpreadsheet }[] = [
   { key: "bao-chuyen", label: "Báo chuyến", icon: FileSpreadsheet },
   { key: "san-luong", label: "Sản lượng", icon: BarChart3 },
+  { key: "nhien-lieu", label: "Nhiên liệu", icon: Fuel },
 ];
 
 export function EntryTabs({ value, onChange }: { value: EntryTab; onChange: (t: EntryTab) => void }) {
   return (
-    <div role="tablist" aria-label="Báo chuyến / Sản lượng" className="flex gap-1 border-b border-gray-200 dark:border-gray-800 -mt-2">
+    <div role="tablist" aria-label="Báo chuyến / Sản lượng / Nhiên liệu" className="flex gap-1 border-b border-gray-200 dark:border-gray-800 -mt-2">
       {TABS.map(({ key, label, icon: Icon }) => {
         const active = value === key;
         return (

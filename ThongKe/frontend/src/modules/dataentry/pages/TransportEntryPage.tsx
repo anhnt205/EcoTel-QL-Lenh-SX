@@ -249,13 +249,14 @@ export const TransportEntryPage: React.FC = () => {
         selectedCount={selectedCount}
         isImporting={excel.isImporting}
         isExporting={excel.isExporting}
-        hideActions={tab === "san-luong"}
+        hideActions={tab !== "bao-chuyen"}
       />
 
       {/* 2026-12-06: 2 tab Báo chuyến | Sản lượng — Báo chuyến chỉ ẨN khi xem Sản lượng (giữ bộ lọc, vị trí cuộn) */}
       <EntryTabs value={tab} onChange={setTab} />
       {tab === "san-luong" && <QuickProductionView side="transport" />}
-      <div className={tab === "san-luong" ? "hidden" : "space-y-6"}>
+      {tab === "nhien-lieu" && <QuickProductionView key="fuel" side="transportFuel" />}
+      <div className={tab !== "bao-chuyen" ? "hidden" : "space-y-6"}>
 
       {/* ══ TOP FILTER BAR ═══════════════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">

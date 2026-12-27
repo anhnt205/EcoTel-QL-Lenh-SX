@@ -43,7 +43,8 @@ const shownDim = (r: QuickProductionRow, d: DimKey): string => {
 const exportName = (side: QuickSide) => {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
-  return `san-luong-${side}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.xlsx`;
+  const name = SIDE_CONFIG[side].fuelSheet ? `nhien-lieu-${side.replace("Fuel", "")}` : `san-luong-${side}`;
+  return `${name}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.xlsx`;
 };
 
 /**
@@ -56,6 +57,9 @@ const exportName = (side: QuickSide) => {
 /** paper: xem như tờ báo cáo (mục Báo cáo 1.6, 2026-12-20) — bảng Sàng tuyển có đầu biểu chuẩn trên màn hình và trong file Excel. */
 export default function QuickProductionView({ side, paper }: { side: QuickSide; paper?: { unit: string; title: string } }) {
   const cfg = SIDE_CONFIG[side];
+  // bảng nhiên liệu: mỗi dòng là một phiếu, chữ trên màn đổi theo
+  const noun = cfg.fuelSheet ? "nhiên liệu nhanh" : "sản lượng nhanh";
+  const unit = cfg.fuelSheet ? "phiếu" : "chuyến";
   // 2026-12-06 (chủ dự án: "lọc ngày ... để mặc định đi, đừng chọn sẵn thế"): trống = mọi số liệu đã nhập; lọc bằng
   // ô Năm / Tháng, hoặc tự chọn Từ / Đến ngày (bấm ✕ để bỏ)
   // 2026-12-08 (chủ dự án: "Đổi như bảng lệnh. Đảm bảo luôn nhanh") THAY chốt trên: mặc định THÁNG HIỆN TẠI, tối đa MAX_LIST_DAYS ngày;
@@ -110,10 +114,10 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
       ["Hiển thị số liệu theo", measures.map((k) => MEASURES[k].label).join(", ")],
       ...cfg.filters.map((k) => [DIM_LABEL[k], filters[k] ? filters[k]!.join(", ") : "(Tất cả)"]),
     ];
-    if (activeIssue) lines.push(["Chuyến bị báo", activeIssue === ALL_ISSUES ? "Tất cả chuyến bị báo" : activeIssue]);
-    lines.push(["Số dòng chuyến", shown.length], ["Xuất lúc", new Date().toLocaleString("vi-VN")]);
+    if (activeIssue) lines.push([`Dòng ${unit} bị báo`, activeIssue === ALL_ISSUES ? `Tất cả ${unit} bị báo` : activeIssue]);
+    lines.push([`Số dòng ${unit}`, shown.length], ["Xuất lúc", new Date().toLocaleString("vi-VN")]);
     return { name: "Bộ lọc", lines, widths: [26, 70] };
-  }, [cfg, range, groupBy, measures, filters, activeIssue, shown.length]);
+  }, [cfg, range, groupBy, measures, filters, activeIssue, shown.length, unit]);
 
   // ô đang xem chi tiết: keys = các giá trị nhóm (vd ngày ["7"]; dòng Tổng cộng khi đang lọc cột = các nhóm còn hiện),
   // null = tất cả các dòng đang lọc
@@ -157,7 +161,7 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
     setIssueSel(next);
     setIssueOpen(false); // đóng khung để nhìn thấy danh sách chuyến vừa lọc
     setFilters({});
-    setDrill(next ? { keys: null, title: next === ALL_ISSUES ? "các chuyến bị báo" : `chuyến bị báo: ${next}` } : null);
+    setDrill(next ? { keys: null, title: next === ALL_ISSUES ? `các ${unit} bị báo` : `${unit} bị báo: ${next}` } : null);
   };
   const clearAll = () => {
     setFilters({});
@@ -179,9 +183,9 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
   const emptyMsg = isLoading
     ? "Đang tải…"
     : isError
-      ? errorText || "Không tải được số liệu sản lượng nhanh."
+      ? errorText || `Không tải được số liệu ${noun}.`
       : rows.length === 0
-        ? "Chưa có số liệu sản lượng nhanh trong khoảng ngày này."
+        ? `Chưa có số liệu ${noun} trong khoảng ngày này.`
         : "Không có dòng nào khớp bộ lọc.";
 
   return (
@@ -252,7 +256,7 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
                 không lỗi thì không hiện icon"): vẫn đếm Số chuyến / Ca xe, các cột tính để trống */}
             {issues.length > 0 && (
               <NoticeIcon
-                label={`Cảnh báo: ${data?.failedTrips ?? 0} chuyến chưa tính được`}
+                label={`Cảnh báo: ${data?.failedTrips ?? 0} ${cfg.fuelSheet ? "phiếu thiếu số liệu" : "chuyến chưa tính được"}`}
                 active={!!activeIssue}
                 open={issueOpen}
                 onOpenChange={setIssueOpen}
@@ -261,12 +265,12 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
                     type="button"
                     onClick={() => pickIssue(ALL_ISSUES)}
                     aria-pressed={activeIssue === ALL_ISSUES}
-                    title="Bấm để lọc tất cả chuyến bị báo"
+                    title={`Bấm để lọc tất cả ${unit} bị báo`}
                     className={cn("mb-0.5 block w-full text-left font-semibold hover:underline", activeIssue === ALL_ISSUES && "underline")}
                   >
-                    {data?.failedTrips ?? 0} chuyến chưa tính được m3 / tấn / Tkm (vẫn tính Số chuyến, Ca xe):
+                    {data?.failedTrips ?? 0} {cfg.fuelSheet ? "phiếu thiếu số liệu (chênh lệch tính vế thiếu là 0):" : "chuyến chưa tính được m3 / tấn / Tkm (vẫn tính Số chuyến, Ca xe):"}
                     <span className="ml-2 font-normal text-amber-700 dark:text-amber-400">
-                      {activeIssue ? "đang lọc — bấm lại dòng đã chọn để bỏ" : "bấm để xem các chuyến này"}
+                      {activeIssue ? "đang lọc — bấm lại dòng đã chọn để bỏ" : `bấm để xem các ${unit} này`}
                     </span>
                   </button>
                   <ul className="list-disc pl-4">
@@ -276,7 +280,7 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
                           type="button"
                           onClick={() => pickIssue(it.message)}
                           aria-pressed={activeIssue === it.message}
-                          title="Bấm để lọc các chuyến bị báo lý do này"
+                          title={`Bấm để lọc các ${unit} bị báo lý do này`}
                           className={cn(
                             "w-full rounded px-1 text-left hover:bg-amber-100 dark:hover:bg-amber-900/40",
                             activeIssue === it.message && "bg-amber-200 font-semibold dark:bg-amber-900/60",
@@ -284,7 +288,7 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
                         >
                           {it.message}{" "}
                           <span className="text-amber-700 dark:text-amber-400">
-                            ({it.count} chuyến{issueDays(it.fromDate, it.toDate)})
+                            ({it.count} {unit}{issueDays(it.fromDate, it.toDate)})
                           </span>
                         </button>
                       </li>
@@ -294,7 +298,7 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
             )}
           </div>
           <span className="text-xs text-gray-500">
-            Theo số liệu đã nhập, chưa cần duyệt Đối chiếu · <strong className="text-gray-800 dark:text-gray-200">{shown.length}</strong> dòng
+            Theo số liệu đã nhập, chưa cần duyệt Đối chiếu{cfg.fuelSheet ? " · lít" : ""} · <strong className="text-gray-800 dark:text-gray-200">{shown.length}</strong> dòng
           </span>
         </div>
         {/* bảng tổng hợp (trái) + khung xem nhanh các chuyến cấu thành (phải, khi bấm một số) — 2026-12-06.
@@ -317,7 +321,7 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
           ) : (
           <QuickDataTable<PivotLine>
             key={groupBy.join() /* đổi "Gom theo" → bỏ lọc cột cũ của cột nhóm */}
-            exportFile={{ fileName: exportName(side), sheetName: "Sản lượng", extraSheets: [filterSheet] }}
+            exportFile={{ fileName: exportName(side), sheetName: cfg.fuelSheet ? "Nhiên liệu" : "Sản lượng", extraSheets: [filterSheet] }}
             storageKey={`quick-${side}-pivot`}
             data={table.lines}
             columns={pivotCols}
@@ -330,7 +334,7 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
             onFooterClick={(lines) =>
               setDrill(
                 lines.length === table.lines.length
-                  ? { keys: null, title: "Tất cả các chuyến" }
+                  ? { keys: null, title: `Tất cả các ${unit}` }
                   : { keys: lines.map((l) => l.key), title: `${groupBy.map((d) => DIM_LABEL[d]).join(" · ")}: ${lines.length} mục đang lọc` },
               )
             }
@@ -339,9 +343,9 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
               isLoading
                 ? "Đang tải…"
                 : isError
-                  ? errorText || "Không tải được số liệu sản lượng nhanh."
+                  ? errorText || `Không tải được số liệu ${noun}.`
                   : rows.length === 0
-                    ? "Chưa có số liệu sản lượng nhanh trong khoảng ngày này."
+                    ? `Chưa có số liệu ${noun} trong khoảng ngày này.`
                     : "Không có dòng nào khớp bộ lọc."
             }
             defaultPageSize={50}
@@ -382,6 +386,7 @@ function TripDetailPanel({
   measures: MeasureKey[];
 }) {
   const detail = SIDE_CONFIG[side];
+  const unit = detail.fuelSheet ? "phiếu" : "chuyến";
   const cols = useMemo<QuickCol<QuickProductionRow>[]>(
     () => [
       // Ngày · Ca · Số xe → các cột số (nhìn ngay, không phải cuộn) → các trường còn lại
@@ -409,25 +414,25 @@ function TripDetailPanel({
   return (
     // 2026-12-06 (chủ dự án: "cho bảng danh sách lui lên trên"): tiêu đề + nút Đóng nằm ngay trên thanh công cụ của bảng →
     // dòng tiêu đề cột của danh sách ngang hàng với bảng sản lượng bên trái.
-    <section aria-label="Các chuyến cấu thành" className="min-w-0">
+    <section aria-label={`Các ${unit} cấu thành`} className="min-w-0">
         <QuickDataTable<QuickProductionRow>
           toolbarLeft={
             <span className="text-gray-900 dark:text-gray-100" title={title}>
-              Các chuyến cấu thành — {title} · <span className="text-gray-500 font-normal">{rows.length} dòng</span>
+              Các {unit} cấu thành — {title} · <span className="text-gray-500 font-normal">{rows.length} dòng</span>
             </span>
           }
           toolbarRight={
             <button
               type="button"
               onClick={onClose}
-              aria-label="Đóng khung xem chuyến"
+              aria-label={`Đóng khung xem ${unit}`}
               title="Đóng"
               className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:bg-gray-900 dark:hover:bg-gray-800"
             >
               <X className="h-4 w-4" />
             </button>
           }
-          exportFile={{ fileName: exportName(side).replace("san-luong-", "chuyen-cau-thanh-"), sheetName: "Chuyến cấu thành" }}
+          exportFile={{ fileName: exportName(side).replace(/^(san-luong|nhien-lieu)-/, detail.fuelSheet ? "phieu-cau-thanh-" : "chuyen-cau-thanh-"), sheetName: detail.fuelSheet ? "Phiếu cấu thành" : "Chuyến cấu thành" }}
           storageKey={`quick-${side}-trips`}
           data={sorted}
           columns={cols}
@@ -436,7 +441,7 @@ function TripDetailPanel({
             const t = pivot(list, "month").total;
             return Object.fromEntries(measures.map((m) => [m, formatMeasure(t.values[m], MEASURES[m].scale)]));
           }}
-          emptyText="Không có chuyến nào."
+          emptyText={`Không có ${unit} nào.`}
           defaultPageSize={20}
         />
     </section>

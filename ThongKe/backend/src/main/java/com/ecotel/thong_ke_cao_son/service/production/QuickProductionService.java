@@ -516,6 +516,149 @@ public class QuickProductionService {
         return new Result(rows, issues.list(), failed);
     }
 
+    // ── NHIÊN LIỆU NHANH ──────────────────────────────────────────────────
+
+    /**
+     * NHIÊN LIỆU NHANH (2026-12-27, chủ dự án: "Nhiên liệu nhanh giống Sản lượng nhanh cho các đơn vị Vận tải / Khai thác", mẫu PivotTable
+     * theo Số xe): mỗi PHIẾU (ngày, ca, xe / máy xúc) một dòng — số nhiên liệu đúng như người nhập ghi (tồn đầu, lĩnh, tồn cuối, tiêu thụ);
+     * Vận tải thêm NL tiêu hao theo ĐM (cột BG) và NL quyết toán = ĐM + các khoản BSNL (ĐMNL xe QĐ 1828, cột BP), cộng từ các chuyến của
+     * phiếu; chênh lệch = tiêu thụ − quyết toán. Khai thác chưa có định mức cho máy xúc nên ba cột đó để trống.
+     */
+    public record FuelRow(
+            Long tripId, String date, String shift, String pxvt, String deviceManager, String excavator, String vehicleTypeRank,
+            String vehicleCode, String receivingFloor, Integer trips,
+            BigDecimal fuelStart, BigDecimal fuelReceived, BigDecimal fuelEnd, BigDecimal fuelUsed,
+            BigDecimal fuel, BigDecimal fuelSettle, BigDecimal fuelDiff,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String issue) {}
+
+    /** {@code failedTrips} = số phiếu bị báo (chưa khai nhiên liệu / chưa tính được định mức). */
+    public record FuelSheet(List<FuelRow> rows, List<Issue> issues, int failedTrips) {}
+
+    static final String NO_FUEL_ENTERED = "Phiếu chưa khai nhiên liệu";
+
+    // KHÔNG @Transactional — cùng lý do với transport().
+    public FuelSheet transportFuel(LocalDate from, LocalDate to) {
+        LocalDate[] r = range(from, to);
+        com.ecotel.thong_ke_cao_son.service.DataScope scope = com.ecotel.thong_ke_cao_son.service.DataScope.of(
+                com.ecotel.thong_ke_cao_son.service.DataScope.TRANSPORT);
+        List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(r[0], r[1]).stream()
+                .filter(t -> t.getStatus() != ApprovalStatus.DRAFT)
+                .filter(t -> scope.allows(t.getCreatedBy(),
+                        t.getTransportReport().getVehicle() != null ? t.getTransportReport().getVehicle().getDepartment() : null))
+                .toList();
+        return TripBaseCalculator.withMemo(() -> computeTransportFuel(trips));
+    }
+
+    FuelSheet computeTransportFuel(List<TransportReportTrip> trips) {
+        Map<YearMonth, Map<String, MatrixGridResponse>> gridsByMonth = new HashMap<>();
+        FuelNormFactorSet factors = fuelCalculator.loadFactors();
+        Issues issues = new Issues();
+        List<FuelRow> rows = new ArrayList<>();
+        int flagged = 0;
+        for (List<TransportReportTrip> group : byHeader(trips, TransportReportTrip::getTransportReport)) {
+            TransportReport h = group.get(0).getTransportReport();
+            Device v = h.getVehicle();
+            String date = h.getReportDate() != null ? h.getReportDate().toString() : null;
+            int tripCount = 0;
+            BigDecimal norm = null, settle = null;
+            String issue = null;
+            for (TransportReportTrip t : group) {
+                tripCount += t.getTripCount() != null ? t.getTripCount() : 0;
+                try {
+                    TripBaseResult base = baseCalculator.calculate(t);
+                    Map<String, MatrixGridResponse> grids = h.getReportDate() == null ? Map.of()
+                            : gridsByMonth.computeIfAbsent(YearMonth.from(h.getReportDate()), ym -> loadFuelGrids(h.getReportDate()));
+                    FuelResult f = grids.isEmpty() ? null : fuelCalculator.calculate(t, base, grids, factors);
+                    if (f == null || f.getBaseConsumption() == null) {
+                        if (issue == null) issue = f == null || f.getWarnings() == null || f.getWarnings().isEmpty()
+                                ? "chưa có lưới Định mức nhiên liệu" : reasonOf(f.getWarnings().get(0));
+                    } else {
+                        norm = plus(norm, f.getBaseConsumption());
+                        settle = plus(settle, f.getTotalBeforeAdjustment());
+                    }
+                } catch (BadRequestException e) {
+                    if (issue == null) issue = reasonOf(e.getMessage());
+                }
+            }
+            Double used = usedFuelOf(h);
+            if (used == null) issue = NO_FUEL_ENTERED;
+            if (issue != null) {
+                flagged++;
+                issues.add(issue, date);
+            }
+            rows.add(new FuelRow(h.getId(), date, h.getShift() != null ? String.valueOf(h.getShift().getName()) : null,
+                    code(v != null ? v.getDepartment() : null), null, null, vehicleTypeRank(v), v != null ? v.getCode() : null, null,
+                    tripCount, liters(h.getFuelBeginning()), liters(h.getFuelReceived()), liters(h.getFuelEnding()), liters(used),
+                    norm, settle, difference(liters(used), settle), issue));
+        }
+        return new FuelSheet(rows, issues.list(), flagged);
+    }
+
+    public FuelSheet miningFuel(LocalDate from, LocalDate to) {
+        LocalDate[] r = range(from, to);
+        com.ecotel.thong_ke_cao_son.service.DataScope scope = com.ecotel.thong_ke_cao_son.service.DataScope.of(
+                com.ecotel.thong_ke_cao_son.service.DataScope.EXCAVATION);
+        List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> trips =
+                excavationTripRepository.findForReconciliation(r[0], r[1], null, null).stream()
+                        .filter(t -> scope.allows(t.getCreatedBy(),
+                                t.getExcavationReport().getExcavatorDevice() != null
+                                        ? t.getExcavationReport().getExcavatorDevice().getDepartment() : null))
+                        .toList();
+        return computeMiningFuel(trips);
+    }
+
+    FuelSheet computeMiningFuel(List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> trips) {
+        Issues issues = new Issues();
+        List<FuelRow> rows = new ArrayList<>();
+        int flagged = 0;
+        for (var group : byHeader(trips, com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip::getExcavationReport)) {
+            var h = group.get(0).getExcavationReport();
+            Device exc = h.getExcavatorDevice();
+            String date = h.getReportDate() != null ? h.getReportDate().toString() : null;
+            int tripCount = group.stream().mapToInt(t -> t.getTripCount() != null ? t.getTripCount() : 0).sum();
+            Double used = usedFuelOf(h);
+            String issue = used == null ? NO_FUEL_ENTERED : null;
+            if (issue != null) {
+                flagged++;
+                issues.add(issue, date);
+            }
+            rows.add(new FuelRow(h.getId(), date, h.getShift() != null ? String.valueOf(h.getShift().getName()) : null,
+                    null, code(exc != null ? exc.getDepartment() : null), exc != null ? exc.getCode() : null, null, null,
+                    h.getExcavationFloor(), tripCount,
+                    liters(h.getFuelBeginning()), liters(h.getFuelReceived()), liters(h.getFuelEnding()), liters(used),
+                    null, null, null, issue));
+        }
+        return new FuelSheet(rows, issues.list(), flagged);
+    }
+
+    /** Gom chuyến theo phiếu, giữ thứ tự xuất hiện (so phiếu theo đối tượng — trong một lượt đọc, cùng phiếu là cùng đối tượng). */
+    private static <T, H> List<List<T>> byHeader(List<T> trips, java.util.function.Function<T, H> header) {
+        Map<H, List<T>> seen = new IdentityHashMap<>();
+        List<List<T>> out = new ArrayList<>();
+        for (T t : trips) {
+            seen.computeIfAbsent(header.apply(t), h -> {
+                List<T> group = new ArrayList<>();
+                out.add(group);
+                return group;
+            }).add(t);
+        }
+        return out;
+    }
+
+    private static BigDecimal liters(Double v) {
+        return v == null ? null : BigDecimal.valueOf(v);
+    }
+
+    private static BigDecimal plus(BigDecimal a, BigDecimal b) {
+        return b == null ? a : a == null ? b : a.add(b);
+    }
+
+    /** Tiêu thụ − quyết toán; vế thiếu tính là 0 (như PivotTable mẫu), thiếu cả hai thì để trống. */
+    private static BigDecimal difference(BigDecimal used, BigDecimal settle) {
+        if (used == null && settle == null) return null;
+        return (used == null ? BigDecimal.ZERO : used).subtract(settle == null ? BigDecimal.ZERO : settle);
+    }
+
     /**
      * Ca xe GIỐNG EXCEL (2026-12-07, chủ dự án: "bạn làm giống excel thế đi"): trong bảng tính người thống kê gõ số 1 vào
      * dòng chuyến NHẬP ĐẦU TIÊN của mỗi xe trong mỗi ca (cột W sheet nhập liệu, sheet tinh toan chỉ chép lại), PivotTable
