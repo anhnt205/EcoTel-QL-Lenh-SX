@@ -29,8 +29,19 @@ const ktSig = (it: ReconciliationItem) => {
   return sig(m.material, m.loadStatus, m.receivingPointName, m.receivingFloor);
 };
 
-/** id các dòng mà mọi số liệu trên dòng thuộc loại hàng khớp tổng. */
-export function groupMatchedIds(items: ReconciliationItem[]): Set<string> {
+/** Khoá gom đủ trường (Loại hàng + Roda + Nơi nhận + Tầng) của từng phía trên dòng. */
+export const vtKey = (it: ReconciliationItem) => `${groupKey(it)}#${vtSig(it)}`;
+export const ktKey = (it: ReconciliationItem) => `${groupKey(it)}#${ktSig(it)}`;
+/** Khoá gom CHỈ theo Loại hàng — dùng để biết tổng Số chuyến đã khớp chưa. */
+export const vtCargoKey = (it: ReconciliationItem) => `${groupKey(it)}#${s(it.transportRecord!.cargoType)}`;
+export const ktCargoKey = (it: ReconciliationItem) => `${groupKey(it)}#${s(it.miningRecord!.material)}`;
+
+/** Khoá nào có cả hai bên và tổng Số chuyến bằng nhau. */
+export function balancedKeys(
+  items: ReconciliationItem[],
+  vtOf: (it: ReconciliationItem) => string,
+  ktOf: (it: ReconciliationItem) => string,
+): (key: string) => boolean {
   const subs = new Map<string, { vt: number; kt: number; hasVt: boolean; hasKt: boolean }>();
   const sub = (k: string) => {
     let x = subs.get(k);
@@ -40,28 +51,31 @@ export function groupMatchedIds(items: ReconciliationItem[]): Set<string> {
   // 2026-12-23: tính CẢ dòng đã duyệt cũ (đã bỏ logic duyệt — dữ liệu cũ phần lớn mang cờ APPROVED nên nhóm 13 + 1 = 14 vẫn phải tick)
   const open = items;
   for (const it of open) {
-    const g = groupKey(it);
     if (it.transportRecord) {
-      const x = sub(`${g}#${vtSig(it)}`);
+      const x = sub(vtOf(it));
       x.vt += Number(it.transportRecord.tripCount) || 0;
       x.hasVt = true;
     }
     if (it.miningRecord) {
-      const x = sub(`${g}#${ktSig(it)}`);
+      const x = sub(ktOf(it));
       x.kt += Number(it.miningRecord.tripCount) || 0;
       x.hasKt = true;
     }
   }
-  const ok = (k: string) => {
+  return (k: string) => {
     const x = subs.get(k);
     return !!x && x.hasVt && x.hasKt && x.vt === x.kt;
   };
+}
+
+/** id các dòng mà mọi số liệu trên dòng thuộc loại hàng khớp tổng. */
+export function groupMatchedIds(items: ReconciliationItem[]): Set<string> {
+  const ok = balancedKeys(items, vtKey, ktKey);
   const out = new Set<string>();
-  for (const it of open) {
+  for (const it of items) {
     if (!it.transportRecord && !it.miningRecord) continue;
-    const g = groupKey(it);
-    if (it.transportRecord && !ok(`${g}#${vtSig(it)}`)) continue;
-    if (it.miningRecord && !ok(`${g}#${ktSig(it)}`)) continue;
+    if (it.transportRecord && !ok(vtKey(it))) continue;
+    if (it.miningRecord && !ok(ktKey(it))) continue;
     out.add(it.id);
   }
   return out;

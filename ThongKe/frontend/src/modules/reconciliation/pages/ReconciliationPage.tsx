@@ -41,6 +41,7 @@ import { excelService } from "@/modules/report/utils/excel-exporter";
 import { applyReconFilters, RECON_FILTER_TEXT, ReconFilterContext, type ReconFilters } from "../columns/reconFilters";
 import { COMMON_SUB_FIELDS, sideCode } from "../columns/reconciliationColumns";
 import { groupMatchedIds, rowCargo } from "../columns/reconGroupMatch";
+import { balancedDiffCols } from "../columns/reconCellDiff";
 import { createSelectionStore, useSelectedIds, type SelectionStore } from "@/components/table/rowSelection";
 import { toast } from "sonner";
 import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
@@ -295,6 +296,7 @@ export const ReconciliationPage: React.FC = () => {
   // Khớp tổng nhóm tính trên MỌI dòng trước lọc cột (2026-12-08, lọc cột Kết quả): biểu tượng ở ô và bộ lọc cột Kết quả dùng
   // chung tập này → lọc cột khác (vd Người nhập) không làm mất tick khớp tổng của nhóm.
   const groupMatched = useMemo(() => groupMatchedIds(displayItems), [displayItems]);
+  const balancedDiffs = useMemo(() => balancedDiffCols(displayItems), [displayItems]);
   const tableItems = useMemo(
     () => applyReconFilters(displayItems, colFilters, undefined, groupMatched),
     [displayItems, colFilters, groupMatched],
@@ -1081,6 +1083,7 @@ export const ReconciliationPage: React.FC = () => {
         <ReconciliationComparisonTables
           items={tableItems}
           groupMatched={groupMatched}
+          balancedDiffs={balancedDiffs}
           selection={selectionStore}
           onDeleteItem={handleDeleteItem}
           onUpdateItem={handleUpdateItem}

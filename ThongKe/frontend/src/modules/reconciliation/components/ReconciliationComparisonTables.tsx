@@ -30,7 +30,7 @@ import { COMMON_SUB_FIELDS } from "../columns/reconciliationColumns";
 import { computeCommonSpans } from "../columns/reconSpans";
 import { groupMatchedIds } from "../columns/reconGroupMatch";
 import { pairMatched } from "../columns/reconResult";
-import { mismatchedCols } from "../columns/reconCellDiff";
+import { balancedDiffCols, mismatchedCols } from "../columns/reconCellDiff";
 
 const NO_DIFF: ReadonlySet<string> = new Set();
 
@@ -65,6 +65,8 @@ interface ReconciliationComparisonTablesProps {
   items: ReconciliationItem[];
   /** id dòng khớp tổng nhóm (tính trên mọi dòng trước lọc cột — trang truyền để ô và bộ lọc cột Kết quả dùng chung); không có thì tự tính trên `items` */
   groupMatched?: Set<string>;
+  /** Ô lệch của dòng đã khớp tổng chuyến theo Loại hàng (tính trên mọi dòng trước lọc cột, như groupMatched). */
+  balancedDiffs?: Map<string, ReadonlySet<string>>;
   onDeleteItem?: (id: string) => void;
   onUpdateItem?: (updatedItem: ReconciliationItem) => void;
   /** Lưu nhiều dòng một lượt ("Lưu tất cả"); trả false khi lỗi → giữ bản nháp */
@@ -105,9 +107,9 @@ export const ReconciliationComparisonTables = React.memo(
       }),
       [],
     );
-    return <ReconciliationComparisonTablesInner items={props.items} groupMatched={props.groupMatched} selection={props.selection} {...handlers} />;
+    return <ReconciliationComparisonTablesInner items={props.items} groupMatched={props.groupMatched} balancedDiffs={props.balancedDiffs} selection={props.selection} {...handlers} />;
   },
-  (a, b) => a.items === b.items && a.groupMatched === b.groupMatched && a.selection === b.selection,
+  (a, b) => a.items === b.items && a.groupMatched === b.groupMatched && a.balancedDiffs === b.balancedDiffs && a.selection === b.selection,
 );
 
 const ReconciliationComparisonTablesInner: React.FC<
@@ -115,6 +117,7 @@ const ReconciliationComparisonTablesInner: React.FC<
 > = ({
   items,
   groupMatched: propGroupMatched,
+  balancedDiffs: propBalancedDiffs,
   onDeleteItem,
   onUpdateItem,
   onUpdateItems,
@@ -487,6 +490,8 @@ const ReconciliationComparisonTablesInner: React.FC<
   // Nhóm khớp TỔNG trên toàn bộ dòng đang lọc (không chỉ trang hiện tại) — tick gợi ý ở cột Kết quả (2026-12-04)
   const ownGroupMatched = useMemo(() => (propGroupMatched ? null : groupMatchedIds(items)), [items, propGroupMatched]);
   const groupMatched = propGroupMatched ?? ownGroupMatched!;
+  const ownBalancedDiffs = useMemo(() => (propBalancedDiffs ? null : balancedDiffCols(items)), [items, propBalancedDiffs]);
+  const balancedDiffs = propBalancedDiffs ?? ownBalancedDiffs!;
   const metaRef = useRef<ReconciliationColumnsMeta>(null as any);
   metaRef.current = {
     currentRole,
@@ -729,7 +734,7 @@ const ReconciliationComparisonTablesInner: React.FC<
                 // Ô lệch giữa hai bên (chỉ dòng chưa duyệt, không khớp tổng nhóm, máy chủ báo chưa khớp)
                 const diffCols =
                   item.reconciliationStatus !== "APPROVED" && !isMatched(item) && !groupMatched.has(item.id)
-                    ? mismatchedCols(item)
+                    ? balancedDiffs.get(item.id) ?? mismatchedCols(item)
                     : NO_DIFF;
 
                 return (
