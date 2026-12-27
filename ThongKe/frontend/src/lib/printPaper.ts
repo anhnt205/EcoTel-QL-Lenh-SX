@@ -71,7 +71,7 @@ export function cloneForPrint(source: HTMLElement): HTMLElement {
   return clone;
 }
 
-const BASE_CSS = `
+export const BASE_CSS = `
 html, body { margin: 0; padding: 0; background: #fff !important; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 #print-root, #print-root * { overflow: visible !important; max-height: none !important; box-shadow: none !important; }
@@ -82,13 +82,13 @@ html, body { margin: 0; padding: 0; background: #fff !important; }
 #print-root tr { break-inside: avoid; page-break-inside: avoid; }
 `;
 
-const PAGE_CSS = (landscape: boolean, zoom: number) => `
+export const PAGE_CSS = (landscape: boolean, zoom: number) => `
 @page { size: A4 ${landscape ? "landscape" : "portrait"}; margin: 10mm; }
 #print-root { zoom: ${zoom}; }
 `;
 
 /** Toàn bộ CSS của trang (thẻ link → địa chỉ tuyệt đối, thẻ style → chép nội dung). */
-function pageStyles(): string {
+export function pageStyles(): string {
   return Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
     .map((n) => (n instanceof HTMLLinkElement ? `<link rel="stylesheet" href="${escapeHtml(n.href)}">` : `<style>${n.textContent ?? ""}</style>`))
     .join("\n");

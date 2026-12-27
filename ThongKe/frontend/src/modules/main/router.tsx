@@ -104,6 +104,7 @@ const MachineProductionAttrsPage = lazy(() => import("@/modules/catalog/pages/Ma
 
 const ProductionReportPage = lazy(() => import("@/modules/production/ProductionReportPage"));
 const FuelSettlementPage = lazy(() => import("@/modules/production/FuelSettlementPage"));
+const SignApprovalPage = lazy(() => import("@/modules/sign/SignApprovalPage"));
 // Dashboard (2026-12-19): hai tab — Dashboard sản lượng + Bảng điều hành
 const ProductionDashboardPage = lazy(() => import("@/modules/production/dashboard/DashboardTabsPage"));
 
@@ -664,6 +665,15 @@ export const mainRoutes = (
         element={
           <Suspense fallback={<PageLoader />}>
             <FuelSettlementPage />
+          </Suspense>
+        }
+      />
+      {/* Ký duyệt báo cáo (2026-12-27): ai đăng nhập cũng vào được, máy chủ chỉ trả biên bản của chính họ */}
+      <Route
+        path={ROUTES.BAO_CAO.KY_DUYET}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <SignApprovalPage />
           </Suspense>
         }
       />

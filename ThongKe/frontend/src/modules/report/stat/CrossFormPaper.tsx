@@ -24,9 +24,10 @@ export function Signers({ names }: { names: string[] }) {
   return (
     <div className="mt-6 grid gap-4 text-center" style={{ gridTemplateColumns: `repeat(${names.length}, minmax(0, 1fr))` }}>
       {names.map((n) => (
-        <div key={n}>
+        <div key={n} data-sign-slot={n}>
           <div className="font-bold">{n}</div>
           <div className="italic">(Ký, ghi rõ họ tên)</div>
+          <div data-sign-name className="min-h-6 pt-12 font-bold" />
         </div>
       ))}
     </div>

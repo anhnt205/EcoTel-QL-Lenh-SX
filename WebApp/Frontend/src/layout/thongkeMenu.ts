@@ -182,6 +182,9 @@ export const CATALOG_PATHS_MOVED_TO_TK = ["/shifts", "/deviceTypes", "/deviceMod
 //   Đối chiếu | Thống kê sản lượng | Báo cáo | Hệ thống
 // ---------------------------------------------------------------------------
 
+/** Ký duyệt báo cáo (2026-12-27): ai dùng được Thống kê đều thấy — máy chủ chỉ trả biên bản gửi cho / do chính họ trình. */
+export const TK_SIGN_ITEM = { text: "Ký duyệt", to: "/bao-cao/ky-duyet" };
+
 /** Mục Thống kê đứng TRƯỚC menu Danh mục (theo thứ tự thanh menu của PM Thống kê). */
 export const TK_NAV_BEFORE_CATALOG: TkMenuItem[] = TK_TOP_ITEMS.filter((i) => ["/bao-cao/dashboard"].includes(i.to));
 

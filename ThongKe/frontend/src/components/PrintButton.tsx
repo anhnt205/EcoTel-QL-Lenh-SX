@@ -3,10 +3,12 @@ import { Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { printPaper } from "@/lib/printPaper";
+import { SubmitSignButton } from "@/modules/sign/SubmitSignButton";
 
-/** Nút "In" của các báo cáo — in đúng tờ báo cáo `target` (xem lib/printPaper.ts). */
+/** Nút "In" của các báo cáo — in đúng tờ báo cáo `target` (xem lib/printPaper.ts). Kèm nút "Trình duyệt" (ký duyệt) cho đúng tờ đó. */
 export function PrintButton({ target, title, disabled, className }: { target: RefObject<HTMLElement | null>; title: string; disabled?: boolean; className?: string }) {
   return (
+    <>
     <Button
       size="sm"
       variant="outline"
@@ -25,5 +27,7 @@ export function PrintButton({ target, title, disabled, className }: { target: Re
     >
       <Printer className="h-4 w-4" /> In
     </Button>
+    <SubmitSignButton target={target} title={title} disabled={disabled} className={className} />
+    </>
   );
 }

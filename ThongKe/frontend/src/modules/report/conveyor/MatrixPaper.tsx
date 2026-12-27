@@ -110,10 +110,11 @@ export default function MatrixPaper({ doc, sheet, year, month, loading, onFocusF
 
         <div className="mt-5 grid grid-cols-2 gap-8 text-center text-[12pt] font-bold">
           {doc.signers.map((s, i) => (
-            <div key={i} className="flex flex-col">
+            <div key={i} data-sign-slot={`${s.title}
+${s.org}`} className="flex flex-col">
               {line(`f-signer-${i}-org`, s.org, "", "(đơn vị)")}
               {line(`f-signer-${i}-title`, s.title, "", "(chức danh)")}
-              <div data-pf={`f-signer-${i}-name`} onClick={() => onFocusField(`f-signer-${i}-name`)} className={`mt-auto min-h-6 cursor-pointer rounded pt-16 ${on(`f-signer-${i}-name`)}`}>{s.name}</div>
+              <div data-sign-name data-sign-user={s.userId ?? undefined} data-pf={`f-signer-${i}-name`} onClick={() => onFocusField(`f-signer-${i}-name`)} className={`mt-auto min-h-6 cursor-pointer rounded pt-16 ${on(`f-signer-${i}-name`)}`}>{s.name}</div>
             </div>
           ))}
         </div>

@@ -95,6 +95,7 @@ export const ROUTES = {
     THONG_KE: '/bao-cao/thong-ke',
     /** Báo cáo quyết toán nhiên liệu các phân xưởng vận tải (2026-12-16) */
     QUYET_TOAN_NHIEN_LIEU: '/bao-cao/quyet-toan-nhien-lieu',
+    KY_DUYET: '/bao-cao/ky-duyet', // Ký duyệt báo cáo (2026-12-27)
     DASHBOARD: '/bao-cao/dashboard',
     DAU_BAO_CAO: '/bao-cao/dau-bao-cao',
     /** Thêm / sửa / xóa báo cáo trong danh sách (đứng trước `/:id` nên không bị coi là mã báo cáo) */

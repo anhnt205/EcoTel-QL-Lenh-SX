@@ -29,7 +29,7 @@ import { userValidationSchema } from "../../utils/validation";
 import UserService from "../../services/userService";
 import PositionService from "../../services/positionService";
 import UserAccessInfo from "../../components/permissions/UserAccessInfo";
-import { LEGACY_BACKEND } from "../../config/features";
+import { LEGACY_BACKEND, TK_EMBED } from "../../config/features";
 import DepartmentService from "../../services/departmentService";
 import { RoleEnum } from "../../enums";
 import { parseAxiosError } from "../../utils/handleApiError";
@@ -39,12 +39,15 @@ import DesignModal from "../../components/design/DesignModal";
 import MultiRowModal, { type MRField, type MRRow } from "../../components/design/MultiRowModal";
 import { useDraftResume } from "../../lib/useDraft";
 import DIcon from "../../components/design/DIcon";
+import SignatureDialog from "../../components/thongke/SignatureDialog";
+import { PenLine } from "lucide-react";
 
 /** Danh mục Cán bộ nhân viên — bảng/cửa sổ theo thiết kế (cùng giao diện danh mục Thống kê). */
 const Users: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [history, setHistory] = useState(false);
+  const [signatureUser, setSignatureUser] = useState<any>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [department, setDepartment] = useState("");
   const [active, setActive] = useState("");
@@ -508,6 +511,12 @@ const Users: React.FC = () => {
       extraRowActions={
         isAdmin
           ? (r: any) => (
+              <>
+              {TK_EMBED && !LEGACY_BACKEND && (
+                <button className="row-action copy" title="Chữ ký" aria-label="Chữ ký" onClick={() => setSignatureUser(r)}>
+                  <PenLine size={15} />
+                </button>
+              )}
               <button
                 className="row-action copy"
                 title="Reset mật khẩu"
@@ -522,6 +531,7 @@ const Users: React.FC = () => {
               >
                 <DIcon name="refresh" />
               </button>
+              </>
             )
           : undefined
       }
@@ -634,6 +644,9 @@ const Users: React.FC = () => {
           </Box>
         )}
       />
+
+      {/* Ảnh chữ ký dùng để ký duyệt báo cáo */}
+      <SignatureDialog user={signatureUser} onClose={() => setSignatureUser(null)} />
 
       <UserHistories
         open={history}

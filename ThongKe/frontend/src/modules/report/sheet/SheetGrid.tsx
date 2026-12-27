@@ -230,10 +230,11 @@ function SignFoot({ sign }: { sign: SheetSign }) {
     <div data-testid="sheet-sign" className="mt-5 text-black" style={{ fontFamily: "'Times New Roman', serif" }}>
       <div className="grid grid-cols-2 gap-8 text-center text-[12pt] font-bold">
         {sign.signers.map((s, i) => (
-          <div key={i} className="flex flex-col">
+          <div key={i} data-sign-slot={`${s.title}
+${s.org}`} className="flex flex-col">
             <div className="whitespace-pre-wrap">{s.org}</div>
             <div className="whitespace-pre-wrap">{s.title}</div>
-            <div className="mt-auto min-h-6 pt-16">{s.name}</div>
+            <div data-sign-name data-sign-user={s.userId ?? undefined} className="mt-auto min-h-6 pt-16">{s.name}</div>
           </div>
         ))}
       </div>

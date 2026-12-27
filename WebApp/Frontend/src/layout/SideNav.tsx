@@ -36,6 +36,7 @@ import {
   ClipboardList,
   ClipboardPaste,
   GitCompareArrows,
+  PenLine,
   MonitorCog,
   Pickaxe,
   Truck,
@@ -55,6 +56,8 @@ import {
   TK_NAV_BEFORE_CATALOG,
   tkPageRoute,
   TkMenuItem,
+  TK_SIGN_ITEM,
+  canSeeThongKe,
 } from "./thongkeMenu";
 import { setSidebarCollapsed, sidebarWidth, useSidebarCollapsed } from "./sidebarState";
 import { useHeaderBottom } from "./headerMetrics";
@@ -161,6 +164,9 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
       sections: [{ label: "", items: reportItems.map((i) => ({ text: i.text, path: i.route ?? tkPageRoute(i.to) })) }],
     });
   }
+  // 2026-12-27: menu Ký duyệt (biên bản báo cáo được gửi cho tôi ký / tôi đã trình)
+  if (canSeeThongKe(user))
+    entries.push({ key: tkPageRoute(TK_SIGN_ITEM.to), text: TK_SIGN_ITEM.text, icon: <PenLine size={ICON} />, path: tkPageRoute(TK_SIGN_ITEM.to) });
   if (SHOW_REPORTS_PAGE && allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]))
     entries.push({ key: "/reports", text: "Báo cáo", icon: <ChartNoAxesCombined size={ICON} />, path: "/reports" });
   if (SHOW_THONGKE_LINK)
