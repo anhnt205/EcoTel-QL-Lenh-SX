@@ -344,6 +344,7 @@ public class ProductionReportService {
                 .fuelNorm(r.getFuelNorm())
                 .fuelBaseConsumption(r.getFuelBaseConsumption())
                 .fuelTotalBeforeAdjustment(r.getFuelTotalBeforeAdjustment())
+                .fuelAdjustFactor(r.getFuelAdjustFactor())
                 .fuelCurrentNorm(r.getFuelCurrentNorm())
                 .productivityNorm(r.getProductivityNorm())
                 .build();

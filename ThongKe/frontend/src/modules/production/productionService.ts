@@ -123,6 +123,7 @@ export interface ProductionReportRow {
   fuelNorm: number | null;
   fuelBaseConsumption: number | null;
   fuelTotalBeforeAdjustment: number | null;
+  fuelAdjustFactor: number | null;
   fuelCurrentNorm: number | null;
   productivityNorm: number | null;
 }

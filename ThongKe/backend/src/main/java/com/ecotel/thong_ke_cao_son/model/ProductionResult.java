@@ -200,6 +200,10 @@ public class ProductionResult {
     @Column(name = "fuel_total_before_adjustment", precision = 19, scale = 6)
     private BigDecimal fuelTotalBeforeAdjustment;
 
+    /** EC — HS điều chỉnh NLĐM đã nhân ra {@link #fuelCurrentNorm}; không làm tròn. */
+    @Column(name = "fuel_adjust_factor", columnDefinition = "numeric")
+    private BigDecimal fuelAdjustFactor;
+
     /** BQ — NLĐM hiện hành. */
     @Column(name = "fuel_current_norm", precision = 19, scale = 6)
     private BigDecimal fuelCurrentNorm;

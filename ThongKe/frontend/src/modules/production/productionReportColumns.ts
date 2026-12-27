@@ -178,6 +178,8 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   // ĐMNL xe (QĐ 1828) = NL tiêu hao theo ĐM + toàn bộ các khoản BSNL (SPNT/CN, bùn, SPNT, khác, SC-BD, bổ túc, ngày mưa, Roda)
   n("fuelTotalBeforeAdjustment", "ĐMNL xe (QĐ 1828_25/02/2025) (Số Tke)", 2, "BP"),
   // NLĐM hiện hành = ĐMNL xe (QĐ 1828) × HS điều chỉnh NLĐM (tra theo Chủng loại xe + Chất lượng + Phân loại)
+  // 2026-12-28: hệ số đã nhân ra NLĐM hiện hành (tích các tháng của lưới HS điều chỉnh NLĐM) — không làm tròn
+  { ...n("fuelAdjustFactor", "Hệ số điều chỉnh NLĐM tháng", 12, "EC"), minScale: 0 },
   n("fuelCurrentNorm", "NLĐM hiện hành (Số Tke)", 2, "BQ"),
   n("productivityNorm", "ĐM năng suất xe (ch/ca)", 2, "BR"),
   // Chênh cao NLxM3 = Chênh cao thanh toán nhiên liệu × Tổng m3

@@ -824,6 +824,7 @@ public class ProductionCalculationService {
         result.setFuelNorm(fuel.getNormFinal());
         result.setFuelBaseConsumption(fuel.getBaseConsumption());
         result.setFuelTotalBeforeAdjustment(fuel.getTotalBeforeAdjustment());
+        result.setFuelAdjustFactor(fuel.getAdjustmentFactor());
         result.setFuelCurrentNorm(fuel.getCurrentNorm());
         result.setProductivityNorm(fuel.getProductivityNorm());
 

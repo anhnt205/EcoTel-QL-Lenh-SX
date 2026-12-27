@@ -194,6 +194,7 @@ public class ProductionReportRowResponse {
     BigDecimal fuelNorm;
     BigDecimal fuelBaseConsumption;
     BigDecimal fuelTotalBeforeAdjustment;
+    BigDecimal fuelAdjustFactor;
     BigDecimal fuelCurrentNorm;
     BigDecimal productivityNorm;
 }
