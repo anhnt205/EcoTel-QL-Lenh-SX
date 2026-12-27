@@ -42,8 +42,14 @@ export interface CrossNote {
 
 export interface CrossSpec {
   id: string;
-  /** bố cục riêng đúng tờ mẫu giấy (pxvt03.ts) thay cho bảng chéo chung */
-  paper?: "daily3a";
+  /** bố cục riêng đúng tờ mẫu giấy: "daily3a" = 03A (pxvt03.ts); "b4" = bản thanh toán B4 (đầu tờ + dòng theo tờ lương, b4.ts) */
+  paper?: "daily3a" | "b4";
+  /** tờ mẫu không có cột TT (số mục nằm trong tên dòng) */
+  noTT?: boolean;
+  /** ô bằng 0 ghi "-" như tờ mẫu (mặc định để trống) */
+  zeroDash?: boolean;
+  /** biểu phụ thuộc đơn vị đang chọn / ngày lễ trong tháng: trả bản spec đã gắn hai thứ đó (B4) — có hàm này thì hiện ô "Ngày lễ" */
+  configure?: (o: { unit: string; holidays: number[] }) => CrossSpec;
   /** chữ ở góc phải trên, vd "MẪU 02A-CTKT-KT" */
   formCode: string;
   title: string;

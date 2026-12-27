@@ -7,6 +7,7 @@
 import { blankLabel, foldVi, sortKey, vehicleColKey, vehicleColKeys, type CrossColumn, type CrossLine, type CrossSpec } from "./crossForm";
 import { TTL_SPEC } from "./ttlForm";
 import { pxvt56Spec } from "./pxvt56";
+import { b4Rows } from "./b4";
 
 export { foldVi };
 
@@ -544,50 +545,40 @@ const SPEC_B3B: CrossSpec = {
   signers: SIGN_NT,
 };
 
-/** Mục của Bản thanh toán B4 (mẫu giấy PXVT4 T10/2026). */
-function b4Section(l: CrossLine): string | null {
-  const p = prodOf(l);
-  if (p.startsWith("Than") || l.cls === "Than") return sortKey(2, "II", "V/c than");
-  const k = earthKind(l);
-  if (!k) return null;
-  if (k === "dasang") return isFromNkLine(l) && isAtScreenLine(l) ? sortKey(5, "V", "Đá loại nhà sàng (xít loại từ NK)") : sortKey(6, "VI", "Đá xít");
-  if (k === "uot") return sortKey(3, "III", "Đất ướt");
-  if (k === "bun") return sortKey(4, "IV", "Bùn + đất xử lý bùn");
-  if (k === "thai") return sortKey(8, "VIII", "Đất thải");
-  if (k === "sx" && isDdltLine(l)) return sortKey(7, "VII", "Tổng ĐĐLT từ vỉa");
-  return sortKey(1, "I", "V/c đất nguyên khối");
-}
-
 /**
- * B4 — Bản thanh toán sản lượng than - đất PXVT: đúng mẫu giấy 2026-12-21 — cột Tổng trước, rồi từng loại xe theo hạng, xe Roda riêng
- * ("HD785-7_C - Roda") × (C.độ BQ, Sản lượng M3 / tấn, TKm); dòng theo mục I–VIII của mẫu, dưới mỗi mục là từng chủng loại hàng.
+ * B4 — Bản thanh toán sản lượng than - đất PXVT đúng tờ "Bảng thanh toán lương": khối Tổng rồi từng loại xe theo hạng, xe Roda cột
+ * riêng ("CAT777E_C_Roda") × (C.độ BQ, M3/Tấn, TKm); dòng theo mã hàng TTL (b4.ts), ngày lễ tách khối riêng.
  */
-const SPEC_B4: CrossSpec = {
+const b4Spec = (unit: string, holidays: number[]): CrossSpec => ({
   id: "KT-B4",
   formCode: "",
   title: "BẢN THANH TOÁN SẢN LƯỢNG THAN - ĐẤT",
+  paper: "b4",
+  noTT: true,
+  zeroDash: true,
   rowLabel: "Các chỉ tiêu",
-  rowDim: "cargoType",
+  rowDim: "cargoTtlCode",
   splitClass: true,
   colDim: "vehicleType",
-  extraDims: ["vehicleRank", "loadLevel", "product", "loadingPoint", "seamGroup", "cargoTtlCode"],
+  extraDims: ["vehicleRank", "loadLevel", "day"],
   measures: ["surveyM3", "surveyTon", "surveyTkm"],
   derive: { qty: qty("surveyM3", "surveyTon") },
-  sectionOf: (l) => b4Section({ ...l, x: { ...l.x, cargoType: l.row } }),
   unitDim: "vehicleUnitCode",
   unitLabel: "PXVT",
-  totalLabel: "Cộng",
   columns: (_cols, lines) => {
     const block = (h1: string, pick: (l: CrossLine) => boolean) => [
-      col(h1, "", "C.độ BQ (Km)", pick, ["surveyTkm", "surveyTon"], 3),
-      col(h1, "", "Sản lượng (M3, Tấn)", pick, "qty", 1),
-      col(h1, "", "TKm", pick, "surveyTkm", 0),
+      col(h1, "C.độ BQ", "(Km)", pick, ["surveyTkm", "surveyTon"], 3),
+      col(h1, "Sản lượng", "M3,Tấn", pick, "qty", 0),
+      col(h1, "Sản lượng", "TKm", pick, "surveyTkm", 0),
     ];
-    return [...block("Tổng", () => true), ...vehicleColKeys(lines).flatMap((k) => block(k || blankLabel("vehicleType"), (l) => vehicleColKey(l) === k))];
+    const name = (k: string) => k.replace(" - Roda", "_Roda") || blankLabel("vehicleType");
+    return [...block("Tổng", () => true), ...vehicleColKeys(lines).flatMap((k) => block(name(k), (l) => vehicleColKey(l) === k))];
   },
-  footnote: "Sản lượng: đất m3, than tấn (dòng mục / Cộng cộng cả hai). Cột xe = chủng loại + hạng, chuyến chở Roda tách cột riêng. C.độ BQ = Tkm ÷ tấn.",
+  buildRows: (lines, cells) => b4Rows(lines, cells, unit, holidays),
+  configure: (o) => b4Spec(o.unit, o.holidays),
   signers: ["Người lập biểu", "P. Trắc địa địa chất", "Quản đốc", "P.P KTTCTK"],
-};
+});
+const SPEC_B4 = b4Spec("", []);
 
 /** B17 — Biên bản nghiệm thu nhiên liệu PXVT theo số xe: sản lượng (đất, than), tổng Tkm, NLĐM theo QĐ 1828 và NLĐM hiện hành. */
 const SPEC_B17: CrossSpec = {

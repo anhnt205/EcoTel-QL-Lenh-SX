@@ -50,21 +50,6 @@ describe("Mẫu 03A: Cộng ca sau xe của ca; Cộng cả ngày 3 dòng chuy�
   });
 });
 
-describe("B4: cột Tổng trước, mục I–VIII theo mẫu", () => {
-  const spec = KT_SPECS["KT-B4"];
-  // keys: cargoType, class, vehicleType, vehicleRank, loadLevel, product, loadingPoint, seamGroup, cargoTtlCode — values: totalM3, totalTon, totalTkm
-  const raw = [
-    { keys: ["Đất thải", "Đất", "HD785", "C1", "Đủ tải", "Dat_SX", "", "", ""], values: [10, 25, 50] },
-    { keys: ["Than NK", "Than", "HD785", "C1", "RODA_2_3", "Than_SX", "", "", ""], values: [0, 40, 80] },
-    { keys: ["Đất nổ mìn", "Đất", "HD785", "C1", "Đủ tải", "Dat_SX", "", "", ""], values: [100, 250, 500] },
-  ];
-  const t = buildCross(spec, toLines(spec, raw).lines);
-  it("cột Tổng rồi HD785_C, HD785_C - Roda; mục I, II, VIII theo thứ tự", () => {
-    expect(headerRows(t.columns)[0].map((c) => c.text)).toEqual(["Tổng", "HD785_C", "HD785_C - Roda"]);
-    expect(shape(t.rows).filter((x) => x.startsWith("section|"))).toEqual(["section|I|V/c đất nguyên khối", "section|II|V/c than", "section|VIII|Đất thải"]);
-  });
-});
-
 describe("B3 A: chỉ tiêu sản lượng theo mẫu", () => {
   const spec = KT_SPECS["KT-B3A"];
   // keys: cargoType, class, product, loadingPoint, seamGroup, unloadingPoint, cargoTtlCode — values: totalM3, totalTon, totalTkm

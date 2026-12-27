@@ -10,6 +10,7 @@ import { usePivotFields } from "../conveyor/pivotFields";
 import { DYNAMIC_HIDDEN_DIMS } from "../conveyor/dynamicLogic";
 import { buildCross, crossDims, CROSS_SPECS, EXCAVATOR_SUMMARY_HEAD, excavatorSummary, fmtCross, headerRows, toLines, type CrossRow, type CrossTable, type ExcavatorSummaryRow } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
+import { defaultHolidays, parseDays } from "./b4";
 import { Daily3aHeading, Daily3aTable, daily3aTitle, exportDaily3a } from "./Pxvt03Table";
 import type { Worksheet } from "exceljs";
 import { applyBodyFonts, MODERATE_MARGINS, writeExcelHeading } from "@/lib/paperHeading";
@@ -47,6 +48,15 @@ const ROW_CLASS: Record<CrossRow["kind"], string> = {
   note: "italic",
 };
 
+/** Tờ B4: mục đậm, dòng con nghiêng, không tô nền mục (như tờ lương). */
+const B4_ROW_CLASS: Record<CrossRow["kind"], string> = {
+  total: "bg-amber-50 font-bold",
+  section: "font-bold",
+  group: "font-bold",
+  row: "italic",
+  note: "italic",
+};
+
 /** Số lẻ khi hiện từng cột của bảng tổng hợp theo máy xúc: chuyến, m3, tkm đất, tấn, tkm than, tổng tkm. */
 const SUMMARY_SCALE = [0, 0, 0, 0, 0, 0];
 
@@ -54,10 +64,10 @@ const SUMMARY_SCALE = [0, 0, 0, 0, 0, 0];
  * Ghi MỘT bảng chéo vào sheet: tiêu đề 3 tầng (TT + tên dòng gộp dọc 3 ô, các cột số theo headerRows) rồi các dòng số liệu, kẻ khung đủ n ô.
  * Trả các dòng tiêu đề (để đặt cỡ chữ). Dùng chung cho biểu một bảng (exportCross) và biên bản nhiều bảng (NtDocPaper).
  */
-export function writeCrossTable(ws: Worksheet, table: CrossTable, rowLabel: string, n: number, side?: [string, string]): number[] {
-  // cột chữ đầu dòng: TT | tên dòng, hoặc TT | trước | tên dòng | sau (5A / 6A)
-  const lead = side ? 4 : 2;
-  const labels = side ? ["TT", side[0], rowLabel, side[1]] : ["TT", rowLabel];
+export function writeCrossTable(ws: Worksheet, table: CrossTable, rowLabel: string, n: number, side?: [string, string], noTT = false, zeroDash = false): number[] {
+  // cột chữ đầu dòng: TT | tên dòng, TT | trước | tên dòng | sau (5A / 6A), hoặc chỉ tên dòng (B4)
+  const labels = side ? ["TT", side[0], rowLabel, side[1]] : noTT ? [rowLabel] : ["TT", rowLabel];
+  const lead = labels.length;
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   const start = ws.rowCount + 1;
   const heads = headerRows(table.columns);
@@ -87,13 +97,18 @@ export function writeCrossTable(ws: Worksheet, table: CrossTable, rowLabel: stri
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBE5F1" } };
     }
   for (const row of table.rows) {
-    const texts = side ? [row.no, row.before ?? "", row.label, row.after ?? ""] : [row.no, row.label];
-    const r = ws.addRow([...texts, ...row.cells.map((v) => (v === null || v === 0 ? null : v))]);
+    const texts = side ? [row.no, row.before ?? "", row.label, row.after ?? ""] : noTT ? [row.label] : [row.no, row.label];
+    // dòng "Cộng" của tờ B4 chỉ ghi một ô: không điền "-" vào các ô còn lại
+    const empty = zeroDash && row.kind !== "total" ? "-" : null;
+    const r = ws.addRow([...texts, ...row.cells.map((v) => (v === null || v === 0 ? empty : v))]);
     // kẻ khung đủ n ô: eachCell bỏ qua các ô trống ở cuối dòng nên trước đây mất đường kẻ / cột trống bên phải
     for (let c = 1; c <= n; c++) {
       const cell = r.getCell(c);
       cell.border = border;
-      if (c > lead) cell.numFmt = (table.columns[c - lead - 1]?.scale ?? 0) > 0 ? "#,##0.000" : "#,##0";
+      if (c > lead) {
+        cell.numFmt = (table.columns[c - lead - 1]?.scale ?? 0) > 0 ? "#,##0.000" : "#,##0";
+        if (cell.value === "-") cell.alignment = { horizontal: "right" };
+      }
     }
     if (row.kind === "note") r.font = { italic: true };
     else if (row.kind !== "row") r.font = { bold: true };
@@ -101,13 +116,29 @@ export function writeCrossTable(ws: Worksheet, table: CrossTable, rowLabel: stri
   return headRows;
 }
 
-async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string, summary: ExcavatorSummaryRow[] = [], preamble?: string, side?: [string, string]) {
+async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string, summary: ExcavatorSummaryRow[] = [], preamble?: string, side?: [string, string], b4?: boolean) {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
   const wb = new Excel.Workbook();
   const ws = wb.addWorksheet("Biểu", { pageSetup: { margins: MODERATE_MARGINS } });
-  const n = (side ? 4 : 2) + table.columns.length;
+  const lead = side ? 4 : b4 ? 1 : 2;
+  const n = lead + table.columns.length;
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
-  writeExcelHeading(ws, n, { unit, formCode, title, period });
+  if (b4) {
+    // đầu tờ đúng mẫu lương: công ty + phân xưởng bên trái, tiêu đề + tháng bên phải
+    const split = Math.min(4, n - 1);
+    const lines: [string, string][] = [["CÔNG TY CỔ PHẦN THAN CAO SƠN- TKV", title], [unit, period]];
+    lines.forEach(([left, right], i) => {
+      ws.getCell(i + 1, 1).value = left;
+      ws.getCell(i + 1, split + 1).value = right;
+      ws.mergeCells(i + 1, 1, i + 1, split);
+      ws.mergeCells(i + 1, split + 1, i + 1, n);
+      for (const c of [1, split + 1]) {
+        ws.getCell(i + 1, c).alignment = { horizontal: "center" };
+        ws.getCell(i + 1, c).font = i === 0 ? { bold: true, size: c === 1 ? 12 : 16 } : { italic: c !== 1, underline: c === 1, bold: true };
+      }
+    });
+    ws.addRow([]);
+  } else writeExcelHeading(ws, n, { unit, formCode, title, period });
   const bodyFrom = ws.rowCount + 1;
   const headRows: number[] = [];
   if (preamble) {
@@ -117,7 +148,7 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
     pr.getCell(1).alignment = { wrapText: true, vertical: "top" };
     pr.height = 32;
   }
-  headRows.push(...writeCrossTable(ws, table, rowLabel, n, side));
+  headRows.push(...writeCrossTable(ws, table, rowLabel, n, side, b4, b4));
   if (summary.length) {
     ws.addRow([]);
     const hr = ws.addRow(["", "Tổng hợp theo máy xúc", ...EXCAVATOR_SUMMARY_HEAD]);
@@ -135,6 +166,10 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
   sr.font = { bold: true };
   ws.getColumn(2).width = side ? 12 : 22;
   for (let c = 3; c <= n; c++) ws.getColumn(c).width = 12;
+  if (b4) {
+    ws.getColumn(1).width = 34;
+    ws.getColumn(2).width = 12;
+  }
   if (side) ws.getColumn(3).width = 30;
   applyBodyFonts(ws, bodyFrom, headRows);
   await saveWorkbook(wb, file);
@@ -142,12 +177,16 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
 
 /** Một biểu mẫu giấy dựng trên kết quả tính sản lượng (02A, 5a, 6a, 04B): chọn kỳ, đơn vị, ca (và ngày với biểu ngày). */
 export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: string; defaultUnit?: string }) {
-  const spec = CROSS_SPECS[specId] ?? KT_SPECS[specId];
+  const baseSpec = CROSS_SPECS[specId] ?? KT_SPECS[specId];
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [day, setDay] = useState("");
   const [unit, setUnit] = useState(defaultUnit);
   const [shift, setShift] = useState("");
+  // ngày lễ trong tháng (biểu B4 tách khối riêng): null = theo lịch dương cố định của tháng đang chọn
+  const [holidayText, setHolidayText] = useState<string | null>(null);
+  const holidays = holidayText ?? defaultHolidays(month).join(", ");
+  const spec = useMemo(() => baseSpec.configure?.({ unit, holidays: parseDays(holidays) }) ?? baseSpec, [baseSpec, unit, holidays]);
   const fixed = useMemo(() => spec.fixedFilters ?? {}, [spec]);
   // trường lọc thêm kiểu "báo cáo động" (2026-12-21): id trường → các giá trị lấy vào biểu; mảng rỗng = vừa thêm, chưa lọc
   const [extra, setExtra] = useState<Record<string, string[]>>({});
@@ -206,10 +245,13 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
   const unitText = unit || "Tất cả";
   const is3a = spec.paper === "daily3a";
   const title3a = daily3aTitle(effDay, month, year, shift);
+  const isB4 = spec.paper === "b4";
+  const b4Unit = `Phân xưởng vận tải : ${unit ? unit.replace(/^PXVT/i, "") : "Tất cả"}`;
+  const b4Period = `Tháng ${month} năm ${year}${shift ? ` — Ca ${shift}` : ""}`;
   const period = spec.daily && effDay ? `Ngày ${pad(Number(effDay))} tháng ${pad(month)} năm ${year}` : `THÁNG ${pad(month)} NĂM ${year}`;
   const periodLine = shift ? `${period} — Ca ${shift}` : period;
   const lastDay = new Date(year, month, 0).getDate();
-  const width = Math.max(760, (spec.sideColumns ? 480 : 260) + table.columns.length * 84);
+  const width = Math.max(760, (spec.sideColumns ? 480 : isB4 ? 320 : 260) + table.columns.length * 84);
   // bảng rộng hơn khung: cho thu nhỏ vừa khung để không phải kéo ngang mới thấy các cột bên phải
   const boxRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null); // tờ biểu — nút In
@@ -253,7 +295,7 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
           </select>
         </label>
         <label className="flex items-center gap-1">Tháng
-          <select className={SEL} value={month} onChange={(e) => { setMonth(Number(e.target.value)); setDay(""); }}>
+          <select className={SEL} value={month} onChange={(e) => { setMonth(Number(e.target.value)); setDay(""); setHolidayText(null); }}>
             {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
         </label>
@@ -277,6 +319,11 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
             {(shifts.data ?? []).filter(Boolean).map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
+        {spec.configure && (
+          <label className="flex items-center gap-1" title="Ngày lễ trong tháng — tách thành khối riêng. Lễ âm lịch hoặc nghỉ bù thì gõ thêm, vd 1, 2">Ngày lễ
+            <input className={`${SEL} w-24`} value={holidays} placeholder="không có" onChange={(e) => setHolidayText(e.target.value)} />
+          </label>
+        )}
         {Object.keys(extra).map((id) => (
           <ValueFilter key={id} id={id} label={pivotFields?.dims.find((d) => d.id === id)?.label ?? id} cfg={extraCfg} year={year} month={month} set={setExtra} keepEmpty onRemove={() => setExtra(({ [id]: _drop, ...rest }) => rest)} />
         ))}
@@ -294,7 +341,7 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
           onClick={() => {
             const file = `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`;
             if (is3a) void exportDaily3a(table, { unit: unitText, formCode: spec.formCode, title: title3a }, spec.footnote ?? "", spec.signers, summary, `${spec.id}_${unit || "tat-ca"}_${pad(Number(effDay))}-${pad(month)}-${year}.xlsx`);
-            else void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, file, spec.formCode, summary, spec.preamble, spec.sideColumns);
+            else void exportCross(table, spec.title, isB4 ? b4Period : periodLine, isB4 ? b4Unit : unitText, spec.rowLabel, spec.signers, file, spec.formCode, summary, spec.preamble, spec.sideColumns, isB4);
           }}
         >
           <Download className="h-4 w-4" /> Tải xuống (Excel)
@@ -304,6 +351,18 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
       <div ref={boxRef} className="overflow-x-auto bg-slate-100 p-4">
         <div ref={paperRef} className="mx-auto border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ width, zoom, fontFamily: "'Times New Roman', serif" }}>
           {is3a ? <Daily3aHeading unit={unitText} formCode={spec.formCode} title={title3a} />
+            : isB4 ? (
+              <div className="mb-4 flex justify-between gap-6 text-center font-bold">
+                <div>
+                  <div>CÔNG TY CỔ PHẦN THAN CAO SƠN- TKV</div>
+                  <div className="underline">{b4Unit}</div>
+                </div>
+                <div className="flex-1">
+                  <div className="text-[16pt]">{spec.title}</div>
+                  <div className="italic">{b4Period}</div>
+                </div>
+              </div>
+            )
             : <FormHeading unit={unitText} formCode={spec.formCode} title={spec.title} period={periodLine} />}
           {spec.preamble && <p className="mb-2 italic">* {spec.preamble}</p>}
           {rows.isLoading || (waitDay && days.isLoading) ? (
@@ -317,7 +376,7 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
               <thead>
                 {heads.map((hr, i) => (
                   <tr key={i}>
-                    {i === 0 && <th rowSpan={3} className={`${TD} text-[14pt] w-10 bg-[#dbe5f1]`}>TT</th>}
+                    {i === 0 && !spec.noTT && <th rowSpan={3} className={`${TD} text-[14pt] w-10 bg-[#dbe5f1]`}>TT</th>}
                     {i === 0 && spec.sideColumns && <th rowSpan={3} className={`${TD} text-[14pt] bg-[#dbe5f1]`}>{spec.sideColumns[0]}</th>}
                     {i === 0 && <th rowSpan={3} className={`${TD} text-[14pt] min-w-[110px] bg-[#dbe5f1]`}>{spec.rowLabel}</th>}
                     {i === 0 && spec.sideColumns && <th rowSpan={3} className={`${TD} text-[14pt] bg-[#dbe5f1]`}>{spec.sideColumns[1]}</th>}
@@ -329,15 +388,15 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
               </thead>
               <tbody>
                 {table.rows.length === 0 && (
-                  <tr><td colSpan={(spec.sideColumns ? 4 : 2) + table.columns.length} className={`${TD} py-6 text-center italic text-slate-500`}>{waitDay ? "Tháng này chưa có ngày nào có số liệu." : "Không có số liệu trong kỳ / bộ lọc này."}</td></tr>
+                  <tr><td colSpan={(spec.sideColumns ? 4 : spec.noTT ? 1 : 2) + table.columns.length} className={`${TD} py-6 text-center italic text-slate-500`}>{waitDay ? "Tháng này chưa có ngày nào có số liệu." : "Không có số liệu trong kỳ / bộ lọc này."}</td></tr>
                 )}
                 {table.rows.map((r, i) => (
-                  <tr key={i} className={ROW_CLASS[r.kind]}>
-                    <td className={`${TD} text-center`}>{r.no}</td>
+                  <tr key={i} className={isB4 ? B4_ROW_CLASS[r.kind] : ROW_CLASS[r.kind]}>
+                    {!spec.noTT && <td className={`${TD} text-center`}>{r.no}</td>}
                     {spec.sideColumns && <td className={`${TD} whitespace-nowrap`}>{r.before}</td>}
                     <td className={`${TD} whitespace-pre ${(r.kind === "row" && (spec.groupDim || spec.groupOf || spec.sectionOf)) || r.kind === "note" ? "pl-4" : ""}`}>{r.label}</td>
                     {spec.sideColumns && <td className={`${TD} whitespace-nowrap`}>{r.after}</td>}
-                    {r.cells.map((v, j) => <td key={j} className={`${TD} text-right tabular-nums`}>{fmtCross(v, table.columns[j].scale)}</td>)}
+                    {r.cells.map((v, j) => <td key={j} className={`${TD} text-right tabular-nums`}>{fmtCross(v, table.columns[j].scale) || (spec.zeroDash && r.kind !== "total" ? "-" : "")}</td>)}
                   </tr>
                 ))}
               </tbody>
