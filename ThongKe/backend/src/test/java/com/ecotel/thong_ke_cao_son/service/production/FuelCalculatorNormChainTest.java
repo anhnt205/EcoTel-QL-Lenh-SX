@@ -295,7 +295,7 @@ class FuelCalculatorNormChainTest {
     }
 
     @Test
-    @DisplayName("BSNL D.uot = 0,1 × ĐMNL xe (BG + các BSNL khác) và được cộng vào ĐMNL xe QĐ 1828; hàng khác D.uot → 0")
+    @DisplayName("BSNL D.uot = 0,1 × NL tiêu hao theo ĐM (BG, không gồm BSNL khác) và được cộng vào ĐMNL xe QĐ 1828; hàng khác D.uot → 0")
     void bsnlDuotAddsToTotal() {
         FuelNormFactorSet.Rule duot = rule(FuelNormFactorKind.BSNL, FuelBsnlType.DUOT, null, null, null, "D.UOT", null, 1, null, "0.1");
         FuelNormFactorSet.Rule other = rule(FuelNormFactorKind.BSNL, FuelBsnlType.OTHER, null, null, "965*", null, null, 0, null, "0.05");
@@ -306,11 +306,11 @@ class FuelCalculatorNormChainTest {
         assertThat(r.getBsnlDuot()).isEqualByComparingTo("20");
         assertThat(r.getTotalBeforeAdjustment()).isEqualByComparingTo("220");
 
-        // có thêm BSNL khác (xe 965*: 0,05 × 200 = 10) → D.uot = 0,1 × 210 = 21 ; ĐMNL xe = 231
+        // có thêm BSNL khác (xe 965*: 0,05 × 200 = 10) → D.uot vẫn 0,1 × 200 = 20 ; ĐMNL xe = 230
         FuelResult r2 = run(trip(vehicle("96501", "CAT777D", 1L, "A", null), "D.UOT", "KC", 3.0),
                 "CAT777D.DAT", "3", "Dat_SX", 5, duot, other);
-        assertThat(r2.getBsnlDuot()).isEqualByComparingTo("21");
-        assertThat(r2.getTotalBeforeAdjustment()).isEqualByComparingTo("231");
+        assertThat(r2.getBsnlDuot()).isEqualByComparingTo("20");
+        assertThat(r2.getTotalBeforeAdjustment()).isEqualByComparingTo("230");
 
         // hàng khác D.uot → không bù
         FuelResult r3 = run(trip(vehicle("906", "CAT777D", 1L, "A", null), "Nomin.", "KC", 3.0),

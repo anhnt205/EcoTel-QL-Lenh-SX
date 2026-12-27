@@ -244,4 +244,13 @@ class ProductionKeysTest {
             assertEquals("", ProductionKeys.fuelAdjustRowKey(null, "C", "DAT"));
         }
     }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("Đất đá lẫn than vỉa (mã ĐĐLT.VIA) lấy định mức băng tải .BK như bảng tính")
+    void ddltViaGoesToBeltNorm() {
+        for (String cargo : new String[] {"Đất đá lẫn than vỉa", "ĐĐLT.VIA", "ĐĐLT_uot.via", "SPNT.via"}) {
+            org.assertj.core.api.Assertions.assertThat(ProductionKeys.fuelNormVehicleKey(
+                    "CAT777E", "CAT777E_C", cargo, "Bãi thải.", "Than_SX", ProductionKeys.CLASS_COAL)).isEqualTo("CAT777E.BK");
+        }
+    }
 }

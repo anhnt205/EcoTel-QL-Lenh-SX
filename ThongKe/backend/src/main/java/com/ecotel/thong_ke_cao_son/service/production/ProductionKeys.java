@@ -120,9 +120,12 @@ public final class ProductionKeys {
     /** {@code DC5} của ba xe được xét nhánh ".Dat" ({@code DE5} nhánh 2). */
     private static final List<String> DIRT_VEHICLE_DC =
             List.of("VolvoA40-GCoi_A", "VolvoA40-F_C", "HM400-2R_C");
-    /** Chủng loại hàng đi băng tải ({@code DE5} nhánh 3). */
+    /**
+     * Chủng loại hàng đi băng tải ({@code DE5} nhánh 3). Bảng tính xét {@code ĐĐLT.via / ĐĐLT_uot.via}; danh mục Chủng loại hàng đặt TÊN
+     * "Đất đá lẫn than vỉa" cho mã đó (2026-12-28, chủ dự án: "sửa lại tên ĐĐLT.via"). Hai tên SPNT là tên cũ, giữ cho dữ liệu trước đây.
+     */
     private static final List<String> BELT_CARGO_TYPES =
-            List.of("SPNT.via", "SPNT_uot.via");
+            List.of("ĐĐLT.via", "ĐĐLT_uot.via", "Đất đá lẫn than vỉa", "SPNT.via", "SPNT_uot.via");
 
     private static final String DC_MUD_VEHICLE = "HM400-2R_C";
 
