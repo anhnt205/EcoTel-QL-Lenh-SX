@@ -1,9 +1,9 @@
 import { useMemo, useState, type RefObject } from "react";
-import { Plus, Send, Trash2 } from "lucide-react";
+import { Info, Maximize2, Minimize2, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import DocFrame from "./DocFrame";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import DocViewer from "./DocViewer";
 import PeoplePicker from "./PeoplePicker";
 import { buildSignedHtml, readSlots, snapshotPaper, type SignRow } from "./signDoc";
 import { signService } from "./signService";
@@ -42,6 +42,7 @@ function SubmitDialog({ paper, title, onClose }: { paper: HTMLElement; title: st
   const [busy, setBusy] = useState(false);
   // đo một lần lúc mở: đặt hộp thoại vào đúng phần màn hình đang thấy
   const [box] = useState(() => visibleBox());
+  const [wide, setWide] = useState(false);
   const built = useMemo(() => buildSignedHtml(paper, rows), [paper, rows]);
   const patch = (i: number, p: Partial<SignRow>) => setRows((all) => all.map((r, n) => (n === i ? { ...r, ...p } : r)));
 
@@ -59,51 +60,77 @@ function SubmitDialog({ paper, title, onClose }: { paper: HTMLElement; title: st
     }
   };
 
+  // hộp thoại: nhúng thì đặt đúng phần đang thấy; "phóng to" = hết bề ngang + hết chiều cao màn hình
+  const style = {
+    ...(box ? { top: box.top, height: box.height, maxHeight: box.height, translate: "-50% 0" } : wide ? { height: "calc(100vh - 16px)", maxHeight: "calc(100vh - 16px)" } : {}),
+    ...(wide ? { width: "calc(100vw - 16px)", maxWidth: "none" } : {}),
+  };
+  const remove = (i: number) => setRows((all) => all.filter((_, n) => n !== i));
+  const icon = "flex h-8 w-8 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100";
+
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent
         showWindowControls={false}
-        className="flex max-h-[92vh] w-[96vw] max-w-[1200px] flex-col gap-3 overflow-hidden p-4 sm:max-w-[1200px]"
-        {...(box ? { style: { top: box.top, height: box.height, maxHeight: box.height, translate: "-50% 0" } } : {})}
+        showCloseButton={false}
+        {...(Object.keys(style).length ? { style } : {})}
+        className="flex h-[92vh] max-h-[92vh] w-[96vw] max-w-[1200px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1200px]"
       >
-        <DialogHeader>
-          <DialogTitle>Trình duyệt báo cáo</DialogTitle>
-          <DialogDescription>Chọn người ký cho từng chỗ ký; chỗ để trống sẽ không gửi cho ai. Người ký phải được bật «Phần mềm Thống kê» ở danh mục Nhân viên.</DialogDescription>
-        </DialogHeader>
-        <div className="grid min-h-0 flex-1 gap-3 md:grid-cols-[320px_minmax(0,1fr)]">
-          <div className="flex min-h-0 flex-col gap-2 overflow-y-auto pr-1">
-            <label className="text-xs font-semibold text-slate-600">
+        <div className="flex items-center gap-1 border-b border-slate-200 px-5 py-3">
+          <DialogTitle className="flex-1 text-xl font-bold text-[#0b2154]">Trình duyệt báo cáo</DialogTitle>
+          <button type="button" className={icon} title={wide ? "Khôi phục kích thước" : "Phóng to"} onClick={() => setWide((v) => !v)}>
+            {wide ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </button>
+          <button type="button" className={icon} title="Đóng" disabled={busy} onClick={onClose}>
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <DialogDescription className="border-b border-slate-200 px-5 py-2.5 text-sm text-slate-600">
+          Chọn người ký cho từng chỗ ký. Chỗ ký để trống sẽ không gửi duyệt. Người ký phải được bật “Phần mềm Thống kê” ở danh mục Nhân viên.
+        </DialogDescription>
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <aside className="flex max-h-[45%] shrink-0 flex-col gap-3 overflow-y-auto border-slate-200 p-5 md:max-h-none md:w-[300px] md:border-r">
+            <label className="block text-sm font-semibold text-slate-800">
               Tên biên bản
-              <input value={name} onChange={(e) => setName(e.target.value)} className="mt-1 h-9 w-full rounded-md border px-3 text-sm font-normal" />
+              <input value={name} onChange={(e) => setName(e.target.value)} className="mt-1.5 h-9 w-full rounded-md border px-3 text-sm font-normal" />
             </label>
+            <div className="text-sm font-semibold text-slate-800">Người ký</div>
             {rows.map((r, i) => (
               <div key={i} className="rounded-lg border border-slate-200 p-2">
-                <div className="mb-1 flex items-center gap-1">
-                  {r.slot == null ? (
-                    <>
-                      <input value={r.title} aria-label="Chức danh ký" onChange={(e) => patch(i, { title: e.target.value })} className="h-7 min-w-0 flex-1 rounded border px-2 text-xs font-semibold uppercase" />
-                      <button type="button" title="Bỏ chỗ ký này" onClick={() => setRows((all) => all.filter((_, n) => n !== i))} className="rounded p-1 text-red-500 hover:bg-red-50">
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </>
-                  ) : (
-                    <div className="whitespace-pre-line text-xs font-semibold uppercase text-slate-700">{r.title || `Chỗ ký ${r.slot + 1}`}</div>
-                  )}
+                {r.slot != null && <div className="mb-1.5 whitespace-pre-line text-xs font-semibold uppercase text-slate-600">{r.title || `Chỗ ký ${r.slot + 1}`}</div>}
+                <div className="flex items-center gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <PeoplePicker
+                      value={r.person}
+                      // người ký thêm: chức danh in trên khối ký lấy theo chức vụ của người được chọn
+                      onPick={(person) => patch(i, r.slot == null ? { person, title: person?.position || "Người ký" } : { person })}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    title={r.slot == null ? "Bỏ người ký này" : "Bỏ chọn"}
+                    disabled={r.slot != null && !r.person}
+                    onClick={() => (r.slot == null ? remove(i) : patch(i, { person: null }))}
+                    className="rounded-md p-1.5 text-red-500 hover:bg-red-50 disabled:opacity-30 disabled:hover:bg-transparent"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
-                <PeoplePicker value={r.person} onPick={(person) => patch(i, { person })} />
               </div>
             ))}
-            <Button size="sm" variant="ghost" className="justify-start" onClick={() => setRows((all) => [...all, { slot: null, title: "Người ký", person: null }])}>
+            <button type="button" className="flex items-center gap-2 self-start text-sm font-semibold text-blue-600 hover:underline" onClick={() => setRows((all) => [...all, { slot: null, title: "Người ký", person: null }])}>
               <Plus className="h-4 w-4" /> Thêm người ký
-            </Button>
-          </div>
-          <div className="min-h-[240px] overflow-auto rounded-lg border bg-slate-50">
-            <DocFrame html={built.html} />
-          </div>
+            </button>
+            <div className="mt-1 space-y-2 border-t border-slate-200 pt-3 text-xs text-slate-500">
+              <p className="flex gap-2"><Info className="h-4 w-4 shrink-0" /> Chỗ ký để trống sẽ không gửi duyệt.</p>
+              <p className="flex gap-2"><Info className="h-4 w-4 shrink-0" /> Chỉ người dùng được bật “Phần mềm Thống kê” mới đủ điều kiện ký.</p>
+            </div>
+          </aside>
+          <DocViewer html={built.html} />
         </div>
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
           <Button variant="outline" onClick={onClose} disabled={busy}>Đóng</Button>
-          <Button className="bg-violet-600 text-white hover:bg-violet-700" disabled={busy || built.signers.length === 0 || !name.trim()} onClick={() => void submit()}>
+          <Button className="bg-blue-600 text-white hover:bg-blue-700" disabled={busy || built.signers.length === 0 || !name.trim()} onClick={() => void submit()}>
             <Send className="h-4 w-4" /> Trình duyệt
           </Button>
         </div>

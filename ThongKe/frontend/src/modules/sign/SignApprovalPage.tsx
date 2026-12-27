@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import { ArrowLeft, PenLine, Printer, RotateCcw, XCircle } from "lucide-react";
+import { ArrowLeft, ChevronDown, FileCheck2, PenLine, Printer, RefreshCw, RotateCcw, Search, XCircle } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -12,6 +12,14 @@ import { signService, type SignRequest, type SignStatus } from "./signService";
 import { screenHeight } from "./viewport";
 
 /** Menu "Ký duyệt" (2026-12-27): biên bản được gửi cho tôi ký, đã xử lý, và biên bản tôi đã trình. */
+
+/** Bỏ dấu + chữ thường để gõ "bang tai" vẫn ra "Băng tải". */
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+
+export const filterRequests = (rows: SignRequest[], keyword: string, status: SignStatus | ""): SignRequest[] => {
+  const key = fold(keyword.trim());
+  return rows.filter((r) => (!status || r.status === status) && (!key || fold(r.title).includes(key)));
+};
 
 const STATUS: Record<SignStatus, { label: string; className: string }> = {
   PENDING: { label: "Chờ ký", className: "bg-amber-100 text-amber-800" },
@@ -33,6 +41,7 @@ const Badge = ({ status }: { status: SignStatus }) => (
 type Tab = "cho-ky" | "da-xu-ly" | "da-trinh";
 
 export default function SignApprovalPage() {
+  const client = useQueryClient();
   const ref = useRef<HTMLDivElement>(null);
   useEmbedAutoHeight(ref, 40);
   const [params, setParams] = useSearchParams();
@@ -42,7 +51,11 @@ export default function SignApprovalPage() {
   const sent = useQuery({ queryKey: ["report-signs", "sent"], queryFn: signService.sent, staleTime: 0, enabled: tab === "da-trinh" });
   const pending = useMemo(() => (inbox.data ?? []).filter(waitingForMe), [inbox.data]);
   const done = useMemo(() => (inbox.data ?? []).filter((r) => !waitingForMe(r) && r.status !== "CANCELLED"), [inbox.data]);
-  const rows = tab === "cho-ky" ? pending : tab === "da-xu-ly" ? done : (sent.data ?? []);
+  const [keyword, setKeyword] = useState("");
+  const [status, setStatus] = useState<SignStatus | "">("");
+  const all = tab === "cho-ky" ? pending : tab === "da-xu-ly" ? done : (sent.data ?? []);
+  const rows = filterRequests(all, keyword, status);
+  const filtering = !!keyword.trim() || !!status;
   const query = tab === "da-trinh" ? sent : inbox;
   const open = (id: number | null) => setParams(id ? { bb: String(id) } : {}, { replace: true });
 
@@ -59,39 +72,71 @@ export default function SignApprovalPage() {
           <SignDetailView id={openId} onBack={() => open(null)} />
         ) : (
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
-              <h1 className="mr-3 text-[15px] font-bold uppercase text-slate-800">Ký duyệt báo cáo</h1>
-              {tabs.map((t) => (
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b border-slate-200 px-5 pt-1">
+              <h1 className="py-3 text-2xl font-bold text-[#0b2154]">Ký duyệt báo cáo</h1>
+              <div className="flex gap-7 self-stretch" role="tablist">
+                {tabs.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t.key}
+                    onClick={() => setTab(t.key)}
+                    className={`border-b-2 px-1 py-3 text-[15px] font-medium ${tab === t.key ? "border-blue-600 text-blue-600" : "border-transparent text-slate-700 hover:text-blue-600"}`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              <div className="ml-auto flex flex-wrap items-center gap-3 py-2">
+                <label className="flex h-10 w-72 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm focus-within:border-blue-500">
+                  <Search className="h-4 w-4 shrink-0 text-slate-500" />
+                  <input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Tìm tên biên bản..." className="w-full bg-transparent outline-none placeholder:text-slate-400" />
+                </label>
+                <div className="relative">
+                  <select
+                    aria-label="Lọc theo trạng thái"
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as SignStatus | "")}
+                    className="h-10 w-44 appearance-none rounded-lg border border-slate-300 bg-white pl-4 pr-9 text-sm text-slate-700 outline-none focus:border-blue-500"
+                  >
+                    <option value="">Trạng thái</option>
+                    {(Object.keys(STATUS) as SignStatus[]).map((k) => (
+                      <option key={k} value={k}>{STATUS[k].label}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-slate-500" />
+                </div>
                 <button
-                  key={t.key}
                   type="button"
-                  onClick={() => setTab(t.key)}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${tab === t.key ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                  title="Tải lại"
+                  onClick={() => void client.invalidateQueries({ queryKey: ["report-signs"] })}
+                  className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100"
                 >
-                  {t.label}
+                  <RefreshCw className={`h-5 w-5 ${query.isFetching ? "animate-spin" : ""}`} />
                 </button>
-              ))}
+              </div>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-500">
-                  <tr>
-                    <th className="px-4 py-2">Tên biên bản</th>
-                    <th className="px-3 py-2">Người trình</th>
-                    <th className="px-3 py-2">Ngày trình</th>
-                    <th className="px-3 py-2">Người ký</th>
-                    <th className="px-3 py-2">Trạng thái</th>
+              <table className="w-full min-w-[720px] text-sm">
+                <thead className="bg-slate-50 text-left font-semibold text-slate-600">
+                  <tr className="border-b border-slate-200">
+                    <th className="w-[28%] px-5 py-4">Tên biên bản</th>
+                    <th className="w-[20%] px-3 py-4">Người trình</th>
+                    <th className="w-[18%] px-3 py-4">Ngày trình</th>
+                    <th className="w-[20%] px-3 py-4">Người ký</th>
+                    <th className="w-[14%] px-3 py-4">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.id} onClick={() => open(r.id)} className="cursor-pointer border-t border-slate-100 hover:bg-blue-50">
-                      <td className="px-4 py-2 font-medium text-slate-800">
+                      <td className="px-5 py-3 font-medium text-slate-800">
                         <button type="button" className="text-left hover:underline">{r.title}</button>
                       </td>
-                      <td className="px-3 py-2">{r.createdByName}</td>
-                      <td className="whitespace-nowrap px-3 py-2">{at(r.createdAt)}</td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-3">{r.createdByName}</td>
+                      <td className="whitespace-nowrap px-3 py-3">{at(r.createdAt)}</td>
+                      <td className="px-3 py-3">
                         <div className="flex flex-wrap gap-1">
                           {r.tasks.map((t) => (
                             <span key={t.ord} className={`rounded px-1.5 py-0.5 text-xs ${STATUS[t.status].className}`} title={STATUS[t.status].label}>
@@ -100,18 +145,27 @@ export default function SignApprovalPage() {
                           ))}
                         </div>
                       </td>
-                      <td className="px-3 py-2"><Badge status={r.status} /></td>
+                      <td className="px-3 py-3"><Badge status={r.status} /></td>
                     </tr>
                   ))}
-                  {rows.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
-                        {query.isLoading ? "Đang tải…" : query.isError ? errorMessage(query.error) : tab === "cho-ky" ? "Không có biên bản nào chờ bạn ký." : "Chưa có biên bản nào."}
-                      </td>
-                    </tr>
-                  )}
                 </tbody>
               </table>
+              {rows.length === 0 && (
+                <div className="flex flex-col items-center gap-5 px-4 py-16 text-slate-500">
+                  <FileCheck2 className="h-16 w-16 text-slate-400" strokeWidth={1.2} />
+                  <div className="text-base">
+                    {query.isLoading
+                      ? "Đang tải…"
+                      : query.isError
+                        ? errorMessage(query.error)
+                        : filtering
+                          ? "Không có biên bản khớp."
+                          : tab === "cho-ky"
+                            ? "Không có biên bản nào chờ bạn ký."
+                            : "Chưa có biên bản nào."}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

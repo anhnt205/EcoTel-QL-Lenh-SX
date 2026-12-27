@@ -94,10 +94,11 @@ export function stampSignatures(body: HTMLElement, signatures: Record<string, st
 }
 
 /** Trang hoàn chỉnh cho khung xem / in. */
-export function documentHtml(html: string, signatures: Record<string, string> = {}): string {
+export function documentHtml(html: string, signatures: Record<string, string> = {}, extraCss = ""): string {
   const body = sanitize(html);
   stampSignatures(body, signatures);
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">${pageStyles()}
 <style>${BASE_CSS}
-@media screen { body { padding: 16px !important; } }</style></head><body><div id="print-root">${body.innerHTML}</div></body></html>`;
+@media screen { body { padding: 16px !important; } }
+${extraCss}</style></head><body><div id="print-root">${body.innerHTML}</div></body></html>`;
 }
