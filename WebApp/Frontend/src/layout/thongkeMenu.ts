@@ -144,6 +144,7 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
       { text: "Hệ số ĐMNL theo hạng xe", to: "/danh-muc/he-so-dmnl-hang-xe", module: "tk-fuel-rank-factors" },
       { text: "Hệ số ĐMNL theo cải tạo ben", to: "/danh-muc/he-so-dmnl-cai-tao-ben", module: "tk-fuel-renovation-factors" },
       { text: "Hệ số Than (CN-NK)", to: "/danh-muc/he-so-than-cn-nk", module: "tk-fuel-coal-factors" },
+      { text: "HSDML", to: "/danh-muc/he-so-hsdml", module: "tk-fuel-hsdml-factors" }, // 2026-12-28
       { text: "Hệ số BSNL", to: "/danh-muc/he-so-bsnl", module: "tk-fuel-bsnl-factors" },
       { text: "Hệ số điều chỉnh DMNL", to: "/danh-muc/hs-dieu-chinh-nldm", module: "tk-matrix-nldm" },
       { text: "Hậu tố", to: "/danh-muc/hau-to", module: "tk-suffixes" },

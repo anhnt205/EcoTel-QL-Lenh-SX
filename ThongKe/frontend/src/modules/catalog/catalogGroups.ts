@@ -48,6 +48,7 @@ export const CATALOG_GROUP_BY_TITLE: Record<string, { group: string; label?: str
   "Hệ số ĐMNL theo cải tạo ben": { group: "Danh mục khác" },
   "Hệ số Than (CN-NK)": { group: "Danh mục khác" },
   "Hệ số BSNL": { group: "Danh mục khác" },
+  "HSDML": { group: "Danh mục khác" },
   "Kỳ báo cáo": { group: "Danh mục khác" },
   "Ca làm việc": { group: "Danh mục khác" },
 };

@@ -109,7 +109,7 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     ]);
     expect(texts("Danh mục khác")).toEqual([
       "Hệ số điều chỉnh", "Hệ số than nhập kho", "Hệ số đá thải", "Hệ số trừ đá", "Hệ số xít", "Định mức ca theo máy xúc", "Hệ số tấn DDLT", "Hệ số ĐMNL theo mùa", "Hệ số ĐMNL theo hạng xe",
-      "Hệ số ĐMNL theo cải tạo ben", "Hệ số Than (CN-NK)", "Hệ số BSNL", "Hệ số điều chỉnh DMNL", "Hậu tố",
+      "Hệ số ĐMNL theo cải tạo ben", "Hệ số Than (CN-NK)", "HSDML", "Hệ số BSNL", "Hệ số điều chỉnh DMNL", "Hậu tố",
     ]);
   });
 
