@@ -34,6 +34,7 @@ export const CATALOG_GROUP_BY_TITLE: Record<string, { group: string; label?: str
   // Số Trắc địa
   "STD (Đất CN)": { group: "Số Trắc địa" },
   "STD (Đất SX/Than SX)": { group: "Số Trắc địa" },
+  "Áp Tkm": { group: "Số Trắc địa" },
   // Danh mục khác
   "Hệ số": { group: "Danh mục khác", label: "Hệ số điều chỉnh" },
   "Hệ số than nhập kho": { group: "Danh mục khác" },

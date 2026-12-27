@@ -64,6 +64,7 @@ export const CATALOG_MENU: CatalogMenuGroup[] = [
     items: [
       { label: "STD (Đất CN)", to: ROUTES.DANH_MUC.STD_DAT_CN },
       { label: "STD (Đất SX/Than SX)", to: ROUTES.DANH_MUC.STD_DAT_SX },
+      { label: "Áp Tkm", to: ROUTES.DANH_MUC.AP_TKM }, // 2026-12-28, chủ dự án: nằm trong nhóm Số trắc địa
     ],
   },
   {
