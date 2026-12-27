@@ -19,6 +19,8 @@ export interface SignRow {
   slot: number | null;
   title: string;
   person: { id: number; name: string } | null;
+  /** tên tờ đang ghi sẵn ở chỗ ký này (gợi ý) */
+  current?: string;
 }
 
 export const readSlots = (paper: ParentNode): Slot[] =>
@@ -81,6 +83,7 @@ export function sanitize(html: string): HTMLElement {
 
 /** Đóng ảnh chữ ký vào chỗ `data-sign-ord`. */
 export function stampSignatures(body: HTMLElement, signatures: Record<string, string>): void {
+  // trong ô bảng (tờ mẫu) ảnh nổi lên khoảng trống phía trên tên, không đẩy giãn dòng
   for (const [ord, image] of Object.entries(signatures)) {
     const el = body.querySelector<HTMLElement>(`[data-sign-ord="${Number(ord)}"]`);
     if (!el || !image.startsWith("data:image/")) continue;
@@ -88,6 +91,13 @@ export function stampSignatures(body: HTMLElement, signatures: Record<string, st
     img.setAttribute("src", image);
     img.setAttribute("alt", "Chữ ký");
     img.setAttribute("style", "display:block;height:64px;max-width:200px;object-fit:contain;margin:4px auto");
+    const cell = el.closest("td");
+    if (cell) {
+      cell.style.position = "relative";
+      img.setAttribute("style", "position:absolute;bottom:100%;left:50%;transform:translateX(-50%);height:56px;max-width:180px;object-fit:contain");
+      cell.appendChild(img);
+      continue;
+    }
     el.style.paddingTop = "0";
     el.prepend(img);
   }

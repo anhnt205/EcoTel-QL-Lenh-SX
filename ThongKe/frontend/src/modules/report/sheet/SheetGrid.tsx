@@ -1,3 +1,4 @@
+import { findSignSlots, type FootCell, type SheetSlot } from "./sheetSignSlots";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Minus, Plus, ScanLine } from "lucide-react";
 import { evaluator, formatValue, keyOf, noFrame, parseNumber, prepare, rawOf, strayCols, tableBox, visibleMerges, type Overrides, type SheetModel } from "./sheetModel";
@@ -98,6 +99,29 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
     setEdit({ r: nr, c: nc, draft: draftOf(nr, nc) });
   };
 
+  // chỗ ký có sẵn của mẫu (khi tờ không dùng khối ký riêng `sign`): đánh dấu để Trình duyệt chọn người theo đúng chức danh
+  const slots = useMemo(() => {
+    const none = { byName: new Map<number, SheetSlot>(), empty: [] as SheetSlot[] };
+    if (sign || !box) return none;
+    const cells: FootCell[] = [];
+    for (const r of rowsList) {
+      if (r <= box.bottom) continue;
+      cols.forEach((vc, col) => {
+        const i = r * 4096 + vc;
+        if (layout.covered.has(i)) return;
+        const sp = layout.at.get(i);
+        const src = sp ? sp[2] : i;
+        const v = get(Math.floor(src / 4096), src % 4096);
+        if (typeof v === "string" && v.trim()) cells.push({ id: i, row: r, col, span: sp?.[1] ?? 1, text: v });
+      });
+    }
+    for (const slot of findSignSlots(cells)) {
+      if (slot.nameId != null) none.byName.set(slot.nameId, slot);
+      else none.empty.push(slot);
+    }
+    return none;
+  }, [sign, box, rowsList, cols, layout, get]);
+
   const heading = useMemo(() => sheetHeadingNeed(model, overrides), [model, overrides]);
   const tableWidth = cols.reduce((s, c) => s + colPx(model.widths[c - 1] ?? 9), 0);
   // 2026-12-23 (chủ dự án: "sao to thế này", "bạn đồng bộ như tôi bảo chưa"): mọi tờ chung MỘT tỉ lệ xem theo khổ A4 ngang — chữ các tờ to bằng
@@ -190,8 +214,11 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
                   }
                   if (free) css.overflow = "visible";
                 }
+                // ô tên người ký: ô có tên của mẫu, hoặc ô trống đúng chỗ khi mẫu chưa ghi tên
+                const column = cols.indexOf(vc);
+                const slot = slots.byName.get(i) ?? slots.empty.find((s) => s.nameRow === r && column <= s.col && s.col < column + (sp?.[1] ?? 1));
                 return (
-                  <td key={vc} rowSpan={sp?.[0]} colSpan={sp?.[1]} style={css} className={isInput && !readOnly && !active ? "cursor-text hover:bg-blue-50" : undefined} title={auto ? "Số tự động từ kết quả tính sản lượng — gõ để ghi đè" : undefined} onClick={() => !editing && startEdit(rr, c)} data-r={rr} data-c={c}>
+                  <td data-sign-slot={slot?.title} key={vc} rowSpan={sp?.[0]} colSpan={sp?.[1]} style={css} className={isInput && !readOnly && !active ? "cursor-text hover:bg-blue-50" : undefined} title={auto ? "Số tự động từ kết quả tính sản lượng — gõ để ghi đè" : undefined} onClick={() => !editing && startEdit(rr, c)} data-r={rr} data-c={c}>
                     {editing ? (
                       <input
                         autoFocus
@@ -206,6 +233,8 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
                         className="w-full min-w-0 border-0 bg-sky-50 p-0 outline outline-2 outline-sky-400"
                         style={{ font: "inherit", textAlign: css.textAlign }}
                       />
+                    ) : slot ? (
+                      <span data-sign-name>{formatValue(v, rec?.[2] ? model.styles[rec[2] - 1].nf : undefined)}</span>
                     ) : (
                       formatValue(v, rec?.[2] ? model.styles[rec[2] - 1].nf : undefined)
                     )}

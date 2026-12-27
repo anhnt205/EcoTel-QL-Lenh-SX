@@ -37,7 +37,7 @@ function SubmitDialog({ paper, title, onClose }: { paper: HTMLElement; title: st
   const [rows, setRows] = useState<SignRow[]>(() => {
     const slots = readSlots(paper);
     if (slots.length === 0) return [{ slot: null, title: "Người ký", person: null }];
-    return slots.map((s) => ({ slot: s.index, title: s.title, person: s.userId ? { id: s.userId, name: s.name } : null }));
+    return slots.map((s) => ({ slot: s.index, title: s.title, person: s.userId ? { id: s.userId, name: s.name } : null, current: s.userId ? "" : s.name }));
   });
   const [busy, setBusy] = useState(false);
   // đo một lần lúc mở: đặt hộp thoại vào đúng phần màn hình đang thấy
@@ -98,6 +98,7 @@ function SubmitDialog({ paper, title, onClose }: { paper: HTMLElement; title: st
             {rows.map((r, i) => (
               <div key={i} className="rounded-lg border border-slate-200 p-2">
                 {r.slot != null && <div className="mb-1.5 whitespace-pre-line text-xs font-semibold uppercase text-slate-600">{r.title || `Chỗ ký ${r.slot + 1}`}</div>}
+                {r.current && !r.person && <div className="-mt-1 mb-1.5 text-xs text-slate-500">Mẫu đang ghi: {r.current}</div>}
                 <div className="flex items-center gap-1.5">
                   <div className="min-w-0 flex-1">
                     <PeoplePicker
