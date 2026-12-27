@@ -382,8 +382,18 @@ function pxvt04Spec(survey: boolean): CrossSpec {
         col(h1, h2, "Tkm", pick, tkm, 0),
       ];
       const pair = (h1: string, h2: string, pick: (l: CrossLine) => boolean) => [col(h1, h2, "Tấn", pick, ton, 1), col(h1, h2, "Tkm", pick, tkm, 0)];
+      // công thức Excel: đá bunke (DaBunKe) và đất đổ bồi trộn bùn (Dat.dbtb) — m3, tấn tính vào Đất công nghệ; Tkm tính vào Đất HSB
+      const [hsb, cn, bunke, dbtb] = [is4aLine("Dat HSB"), is4aLine("Dat.CN"), is4aLine("DaBunKe"), is4aLine("Dat.dbtb")];
+      const moved = (l: CrossLine) => bunke(l) || dbtb(l);
+      const earth = ([v, name]: [string, string]) => {
+        if (v !== "Dat HSB" && v !== "Dat.CN") return triple3("Đất đá", name, is4aLine(v));
+        const isCn = v === "Dat.CN";
+        const vol = (l: CrossLine) => (isCn ? cn(l) || moved(l) : hsb(l));
+        const work = (l: CrossLine) => (isCn ? cn(l) : hsb(l) || moved(l));
+        return [col("Đất đá", name, "m3", vol, m3, 1), col("Đất đá", name, "tấn", vol, ton, 1), col("Đất đá", name, "Tkm", work, tkm, 0)];
+      };
       return [
-        ...PXVT04_EARTH.flatMap(([v, name]) => triple3("Đất đá", name, is4aLine(v))),
+        ...PXVT04_EARTH.flatMap(earth),
         ...triple3("Đất đá", "Tổng đất", isEarth),
         ...PXVT04_COAL.flatMap(([v, name]) => pair(name, "", is4aLine(v))),
         col("Tổng tấn", "", "", () => true, ton, 1),
@@ -393,7 +403,8 @@ function pxvt04Spec(survey: boolean): CrossSpec {
     },
     footnote:
       "Cột theo giá trị cột 4a của chuyến (4a = CLH mẫu 4a của chủng loại hàng, đổi theo Mã vỉa của nhóm vỉa: PCMB, KPMB, PA, daxit, Dat.dbtb). " +
-      "Chuyến có 4a ngoài các cột trên vẫn nằm trong Tổng đất / Tổng tấn / Tổng Tkm. Cung độ BQ = Tkm ÷ tấn. Chưa có cột Ca xe (Thống kê chưa tách ca xe theo xe).",
+      "Đá bunke và đất đổ bồi trộn bùn: m3, tấn vào Đất công nghệ, Tkm vào Đất HSB (theo file Excel). " +
+      "Chuyến có 4a ngoài các cột trên vẫn nằm trong Tổng đất / Tổng tấn / Tổng Tkm. Cung độ BQ = Tkm ÷ tấn. Chưa có cột Ca xe (ô này trong file Excel đang lỗi #REF!).",
     signers: ["Người lập biểu", "Quản đốc", "Đại diện các tổ xe"],
   };
 }

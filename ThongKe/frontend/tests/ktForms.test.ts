@@ -245,3 +245,25 @@ describe("Mẫu 04A / 04B xếp cột theo giá trị cột 4a (2026-12-27)", ()
     }
   });
 });
+
+describe("Mẫu 04A / 04B — đá bunke và đất đổ bồi trộn bùn theo công thức Excel (2026-12-28)", () => {
+  it("m3, tấn vào Đất công nghệ; Tkm vào Đất HSB; Tổng đất không đổi", () => {
+    for (const id of ["KT-04A", "04B"]) {
+      const s = KT_SPECS[id];
+      const t = buildCross(
+        s,
+        toLines(s, [
+          raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "Dat HSB"], [100, 260, 1000]),
+          raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "Dat.CN"], [50, 130, 400]),
+          raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "DaBunKe"], [10, 25, 70]),
+          raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "Dat.dbtb"], [5, 12, 30]),
+        ]).lines,
+      );
+      const h = t.columns.map((c) => `${c.h2 || c.h1}|${c.h3}`);
+      const at = (k: string) => t.rows[0].cells[h.indexOf(k)];
+      expect([at("Đất HSB|m3"), at("Đất HSB|tấn"), at("Đất HSB|Tkm")]).toEqual([100, 260, 1100]);
+      expect([at("Đất công nghệ|m3"), at("Đất công nghệ|tấn"), at("Đất công nghệ|Tkm")]).toEqual([65, 167, 400]);
+      expect([at("Tổng đất|m3"), at("Tổng đất|tấn"), at("Tổng đất|Tkm")]).toEqual([165, 427, 1500]);
+    }
+  });
+});
