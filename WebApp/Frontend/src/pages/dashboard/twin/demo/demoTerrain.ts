@@ -14,6 +14,9 @@ const R_IDW = 520;
 const EPS2 = 15 * 15;
 const HILL_PER_M = 0.075; // đồi dốc lên bao nhiêu mét cho mỗi mét xa khai trường
 const HILL_MAX = 150;
+const BENCH_M = 9; // bậc thang khai thác (ước lượng): lòng moong xa đường được lượn thành các bậc cao ~9 m
+const BENCH_FROM = 40; // sát đường hơn mức này giữ mặt đường phẳng/mượt (xe chạy trên đó)
+const BENCH_FULL = 120;
 
 export interface RoadSample {
     x: number;
@@ -35,6 +38,28 @@ export interface VegGrid {
     w: number;
     h: number;
 }
+
+/** nhiễu giá trị xác định (không dùng Math.random): vách moong nhấp nhô tự nhiên nhưng lần nào dựng cũng giống nhau */
+const hash2 = (i: number, j: number) => {
+    const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+    return n - Math.floor(n);
+};
+const vnoise = (x: number, z: number) => {
+    const i = Math.floor(x);
+    const j = Math.floor(z);
+    const u = x - i;
+    const v = z - j;
+    const su = u * u * (3 - 2 * u);
+    const sv = v * v * (3 - 2 * v);
+    return (hash2(i, j) * (1 - su) + hash2(i + 1, j) * su) * (1 - sv) + (hash2(i, j + 1) * (1 - su) + hash2(i + 1, j + 1) * su) * sv;
+};
+const terrace = (v: number) => {
+    const t = v / BENCH_M;
+    const f = Math.floor(t);
+    const r = t - f;
+    const k = Math.min(1, Math.max(0, (r - 0.55) / 0.45));
+    return (f + k * k * (3 - 2 * k)) * BENCH_M;
+};
 
 const smooth = (a: number, b: number, v: number) => {
     const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -143,6 +168,9 @@ export function buildDemoTerrain(veg: VegGrid | null = null): DemoTerrain {
                 if (sw > 0) {
                     hm = sy / sw;
                     dmin = Math.sqrt(best);
+                    // xa đường: lượn bậc thang + vách nhấp nhô (không đụng tới mặt đường)
+                    const wb = smooth(BENCH_FROM, BENCH_FULL, dmin);
+                    if (wb > 0) hm += wb * (terrace(hm) - hm + 2.6 * (vnoise(x / 40, z / 40) - 0.5) + 1.4 * (vnoise(x / 15, z / 15) - 0.5));
                 }
             }
             const m = 1 - smooth(R_BLEND, R_NEAR, dmin);

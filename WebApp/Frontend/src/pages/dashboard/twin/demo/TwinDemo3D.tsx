@@ -24,10 +24,10 @@ const RIB_STEP = 14; // bước lấy mẫu dải đường theo địa hình (m
 
 type Kind = 'excavator' | 'truck' | 'drill' | 'dozer';
 const SPRITE: Record<Kind, { url: string; w: number; ratio: number; halo: [number, number] }> = {
-    excavator: { url: '/image/twin-v2/excavator.webp', w: 92, ratio: 360 / 420, halo: [38, 45] },
-    truck: { url: '/image/twin-v2/truck.webp', w: 58, ratio: 271 / 320, halo: [25, 30] },
-    drill: { url: '/image/twin-v2/drill.webp', w: 42, ratio: 417 / 300, halo: [22, 27] },
-    dozer: { url: '/image/twin-v2/dozer.webp', w: 56, ratio: 296 / 340, halo: [25, 30] },
+    excavator: { url: '/image/twin-v2/excavator.webp', w: 56, ratio: 360 / 420, halo: [25, 29] },
+    truck: { url: '/image/twin-v2/truck.webp', w: 28, ratio: 271 / 320, halo: [13, 16] },
+    drill: { url: '/image/twin-v2/drill.webp', w: 26, ratio: 417 / 300, halo: [14, 17] },
+    dozer: { url: '/image/twin-v2/dozer.webp', w: 31, ratio: 296 / 340, halo: [14, 17] },
 };
 
 type SelKind = 'excavator' | 'truck' | 'drill' | 'dozer';
@@ -59,7 +59,7 @@ const FILTERS0: Filters = {
     tiers: { L0: true, L1: true, L2: true },
     types: { excavator: true, truck: true, drill: true, dozer: true },
     groups: { run: true, wait: true, work: true, park: true },
-    roads: true,
+    roads: false, // đường vẽ đã bỏ (đường đã có sẵn trong ảnh vệ tinh); chỉ vẽ tuyến của thiết bị đang chọn
     labels: true,
 };
 
@@ -151,6 +151,7 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
     const [exIdx, setExIdx] = useState(1);
     const [tick, setTick] = useState(0);
     const [listOpen, setListOpen] = useState(true);
+    const [filterOpen, setFilterOpen] = useState(false);
     const [shift, setShift] = useState<'on' | 'off'>('on'); // ca làm việc: on = xe chạy, off = đã gọi về kho
 
     // trạng thái mới nhất cho vòng khung hình (đọc qua ref để không dựng lại cảnh)
@@ -197,9 +198,9 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
         scene.background = new THREE.Color(SKY);
         scene.fog = new THREE.Fog(SKY, 5000, 15000);
         const camera = new THREE.PerspectiveCamera(40, 1, 5, 40000);
-        scene.add(new THREE.HemisphereLight(0xffffff, 0x7b8494, 1.15));
-        const sun = new THREE.DirectionalLight(0xfff1d6, 0.9);
-        sun.position.set(-3000, 4000, -2500);
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7280, 0.85));
+        const sun = new THREE.DirectionalLight(0xfff1d6, 1.35);
+        sun.position.set(-3200, 2600, -2000); // nắng thấp từ Tây Bắc: làm nổi bậc thang và vách moong
         scene.add(sun);
         const controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
@@ -313,7 +314,7 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
             const geo = new THREE.BufferGeometry();
             geo.setAttribute('position', new THREE.BufferAttribute(hiPos, 3));
             geo.setIndex(idx);
-            const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+            const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
             hiMesh = new THREE.Mesh(geo, mat);
             hiMesh.renderOrder = 4;
             scene.add(hiMesh);
@@ -328,7 +329,7 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
                 const cyc = DEMO_CYCLES.find((c) => c.excavatorId === s.id);
                 if (!cyc) return [];
                 const r: Route | null = route(cyc.loadingNode, cyc.dumpNode, sim.disabled);
-                return r ? [{ pts: r.x.map((x, i) => [x, r.z[i]] as [number, number]), half: 10 }] : [];
+                return r ? [{ pts: r.x.map((x, i) => [x, r.z[i]] as [number, number]), half: 4 }] : [];
             }
             if (s.kind === 'truck') {
                 const t = sim.trucks.find((q) => q.id === s.id);
@@ -338,7 +339,7 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
                 for (let i = 0; i < r.x.length; i++) if (r.cum[i] >= t.s - 1) pts.push([r.x[i], r.z[i]]);
                 const p = pointAt(r, t.s);
                 pts.unshift([p.x, p.z]);
-                return pts.length > 1 ? [{ pts, half: 10 }] : [];
+                return pts.length > 1 ? [{ pts, half: 4 }] : [];
             }
             return [];
         };
@@ -363,8 +364,8 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
         DEMO_WORKPOINTS.filter((w) => w.type === 'dumping' || w.type === 'parking').forEach((w) => {
             const n = nodeById.get(w.nodeId)!;
             const m = new THREE.Mesh(
-                new THREE.RingGeometry(w.type === 'parking' ? 60 : 26, w.type === 'parking' ? 66 : 34, 40),
-                new THREE.MeshBasicMaterial({ color: w.type === 'parking' ? 0x94a3b8 : 0xf97316, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
+                new THREE.RingGeometry(w.type === 'parking' ? 60 : 26, w.type === 'parking' ? 63 : 29, 40),
+                new THREE.MeshBasicMaterial({ color: w.type === 'parking' ? 0x94a3b8 : 0xf97316, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }),
             );
             m.rotation.x = -Math.PI / 2;
             m.renderOrder = 3;
@@ -421,8 +422,8 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
             }
             return d;
         };
-        const pillCss = (sel: boolean) => `display:flex;align-items:center;gap:6px;padding:2px 9px 2px 7px;border-radius:12px;background:rgba(6,16,28,.9);border:${sel ? '2px solid #22d3ee' : '1px solid rgba(125,211,252,.55)'};color:#f1f5f9;font:700 12px ${MONO};box-shadow:0 1px 4px rgba(0,0,0,.5)`;
-        const dotHtml = (c: string) => `<span style="width:8px;height:8px;border-radius:50%;background:${c};display:inline-block;box-shadow:0 0 5px ${c}"></span>`;
+        const pillCss = (sel: boolean) => `display:flex;align-items:center;gap:5px;padding:1px 8px 1px 6px;border-radius:11px;background:rgba(8,18,30,.82);border:${sel ? '2px solid #22d3ee' : '1px solid rgba(125,211,252,.35)'};color:#f1f5f9;font:600 10.5px ${MONO};box-shadow:0 1px 3px rgba(0,0,0,.45)`;
+        const dotHtml = (c: string) => `<span style="width:7px;height:7px;border-radius:50%;background:${c};display:inline-block;box-shadow:0 0 4px ${c}"></span>`;
         const v3 = new THREE.Vector3();
         const camRight = new THREE.Vector3();
 
@@ -504,7 +505,7 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
             const L = live.current;
             const free = Math.max(120, H - L.bottomInset - L.topInset);
             const lim = Math.min(1, free / H) * 0.96; // phần NDC dọc còn trống (khung đã được dịch để phần trống nằm giữa)
-            const elev = L.mode2d ? Math.PI / 2 - 0.0005 : (55 * Math.PI) / 180;
+            const elev = L.mode2d ? Math.PI / 2 - 0.0005 : (44 * Math.PI) / 180;
             const ty = groundY(bbox.cx, bbox.cz) - 15;
             const corners: THREE.Vector3[] = [];
             [bbox.x0, bbox.x1].forEach((x) => [bbox.z0, bbox.z1].forEach((z) => [0, 90].forEach((up) => corners.push(new THREE.Vector3(x, groundY(x, z) + up, z)))));
@@ -726,8 +727,8 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
                     if (p.behind) return;
                     const key = `${en.kind}:${en.id}`;
                     const isSel = selNow?.id === en.id;
-                    const w = big ? 34 + text.length * 8 : 14 + text.length * 7;
-                    cands.push({ key, x: p.sx, y: p.sy - 2, w, h: big ? 24 : 15, prio: isSel ? 100 : L.hover === en.id ? 90 : prio });
+                    const w = big ? 28 + text.length * 7 : 12 + text.length * 6.5;
+                    cands.push({ key, x: p.sx, y: p.sy - 2, w, h: big ? 20 : 14, prio: isSel ? 100 : L.hover === en.id ? 90 : prio });
                     meta.set(key, {
                         build: (d) => {
                             d.innerHTML = big ? `<div style="${pillCss(false)}">${dotHtml(color)}<span>${label}</span></div>` : `<div style="font:700 11px ${MONO};color:#f8fafc;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;display:flex;gap:3px;align-items:center">${dotHtml(color)}${label}</div>`;
@@ -740,7 +741,7 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
                                 dot.style.background = color;
                                 dot.style.boxShadow = `0 0 5px ${color}`;
                             }
-                            if (big) inner.style.border = isSel ? '2px solid #22d3ee' : '1px solid rgba(125,211,252,.55)';
+                            if (big) inner.style.border = isSel ? '2px solid #22d3ee' : '1px solid rgba(125,211,252,.35)';
                         },
                     });
                     void text;
@@ -765,7 +766,7 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
                     if (p.behind) return;
                     const key = `wp:${wp.id}`;
                     const label = wp.type === 'parking' ? 'KHO / BÃI XE' : `ĐIỂM ĐỔ ${wp.id === 'dump' ? 'ĐÔNG' : 'TÂY'}`;
-                    cands.push({ key, x: p.sx, y: p.sy, w: 20 + label.length * 7, h: 22, prio: 40 });
+                    cands.push({ key, x: p.sx, y: p.sy, w: 18 + label.length * 6.5, h: 20, prio: 40 });
                     meta.set(key, {
                         build: (d) => {
                             d.innerHTML = `<div style="${pillCss(false)};border-color:${wp.type === 'parking' ? 'rgba(148,163,184,.8)' : 'rgba(249,115,22,.9)'}">${dotHtml(wp.type === 'parking' ? '#94a3b8' : '#f97316')}<span>${label}</span></div>`;
@@ -876,7 +877,7 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
                 rg.setAttribute('position', new THREE.BufferAttribute(roadsPos, 3));
                 rg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cols), 3));
                 rg.setIndex(ids);
-                const rm = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+                const rm = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
                 roadsMesh = new THREE.Mesh(rg, rm);
                 roadsMesh.renderOrder = 2;
                 scene.add(roadsMesh);
@@ -998,54 +999,59 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
             {status === 'loading' && <Typography sx={{ position: 'absolute', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 4, fontFamily: MONO, fontSize: 12, color: '#e0f2fe' }}>Đang dựng địa hình 3D từ ảnh vệ tinh…</Typography>}
             {status === 'fail' && <Typography sx={{ position: 'absolute', top: 60, left: '50%', transform: 'translateX(-50%)', zIndex: 4, fontFamily: MONO, fontSize: 12, color: '#fecaca' }}>Không dựng được cảnh 3D (thiếu WebGL hoặc ảnh vệ tinh).</Typography>}
 
-            {/* Cụm điều khiển trên-trái */}
-            <Box sx={{ position: 'absolute', left: 8, top: 8 + topInset, zIndex: 5, display: 'flex', flexDirection: 'column', gap: 0.6, maxWidth: 360 }}>
+            {/* Cụm điều khiển trên-trái: gọn, bộ lọc nằm trong ô bật/tắt */}
+            <Box sx={{ position: 'absolute', left: 8, top: 8 + topInset, zIndex: 5, display: 'flex', flexDirection: 'column', gap: 0.6, maxWidth: 340 }}>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
-                    <Box sx={{ px: 1, py: '2px', borderRadius: '6px', bgcolor: 'rgba(245,158,11,.92)', color: '#1a1100', fontFamily: MONO, fontSize: 11, fontWeight: 700 }} title="Dữ liệu của gói demo v2: đường, điểm xúc, số xe, tên máy đều là phác thảo mô phỏng, chưa xác minh">DEMO · SIMULATED</Box>
+                    <Box sx={{ px: 1, py: '2px', borderRadius: '6px', bgcolor: 'rgba(245,158,11,.92)', color: '#1a1100', fontFamily: MONO, fontSize: 10.5, fontWeight: 700 }} title="Dữ liệu của gói demo v2: đường, điểm xúc, số xe, tên máy đều là phác thảo mô phỏng, chưa xác minh">DEMO · MÔ PHỎNG</Box>
                     <Box component="button" type="button" onClick={() => setMode2d(false)} sx={btn(!mode2d)}>3D</Box>
                     <Box component="button" type="button" onClick={() => setMode2d(true)} sx={btn(mode2d)}>2D</Box>
                     <Box component="button" type="button" onClick={() => api.current?.fit()} sx={btn()} title="Về góc nhìn toàn cảnh khai trường">Toàn cảnh</Box>
-                    <Box component="button" type="button" onClick={() => setExIdx((i) => (i + 1) % EXAGGERATIONS.length)} sx={btn()} title="Phóng đại độ cao địa hình (ước lượng)">Cao ×{EXAGGERATIONS[exIdx]}</Box>
+                    <Box component="button" type="button" onClick={() => setFilterOpen((o) => !o)} sx={btn(filterOpen)} title="Bộ lọc theo tầng, loại thiết bị, trạng thái">Bộ lọc ▾</Box>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
-                    <Box component="button" type="button" onClick={() => setPaused((p) => !p)} sx={btn(paused)} title="Tạm dừng / chạy tiếp giờ mô phỏng">{paused ? '▶ Chạy' : '⏸ Dừng'}</Box>
-                    {SPEEDS.map((s, i) => (
-                        <Box key={s} component="button" type="button" onClick={() => setSpeedIdx(i)} sx={btn(speedIdx === i)}>{s}×</Box>
+                    <Box component="button" type="button" onClick={() => setPaused((p) => !p)} sx={btn(paused)} title="Tạm dừng / chạy tiếp giờ mô phỏng">{paused ? '▶' : '⏸'}</Box>
+                    {SPEEDS.map((s2, i) => (
+                        <Box key={s2} component="button" type="button" onClick={() => setSpeedIdx(i)} sx={btn(speedIdx === i)}>{s2}×</Box>
                     ))}
-                    <Box
-                        component="button"
-                        type="button"
-                        onClick={() => {
-                            if (shift === 'on') recallToDepot(sim);
-                            else resumeShift(sim);
-                            setShift((s) => (s === 'on' ? 'off' : 'on'));
-                            api.current?.refreshSel();
-                        }}
-                        sx={btn(shift === 'off')}
-                        title="Hết ca: các xe được phân công về kho; ca mới: chạy lại"
-                    >
-                        {shift === 'on' ? 'Hết ca → về kho' : 'Ca mới'}
-                    </Box>
-                    <Typography sx={{ fontFamily: MONO, fontSize: 11, color: '#e2e8f0', textShadow: '0 1px 2px #000' }}>
-                        giờ mô phỏng {String(Math.floor(sim.t / 3600)).padStart(2, '0')}:{String(Math.floor((sim.t % 3600) / 60)).padStart(2, '0')}:{String(Math.floor(sim.t % 60)).padStart(2, '0')}
+                    <Typography sx={{ fontFamily: MONO, fontSize: 10.5, color: '#e2e8f0', textShadow: '0 1px 2px #000', ml: 0.5 }}>
+                        {String(Math.floor(sim.t / 3600)).padStart(2, '0')}:{String(Math.floor((sim.t % 3600) / 60)).padStart(2, '0')}:{String(Math.floor(sim.t % 60)).padStart(2, '0')}
                     </Typography>
                 </Box>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
-                    {DEMO_TIERS.map((t) => (
-                        <Box key={t.id} component="button" type="button" onClick={() => toggle('tiers', t.id)} sx={chip(filters.tiers[t.id], t.color)} title={`${t.name} (độ lệch demo ${t.offset} m)`}>{t.id}</Box>
-                    ))}
-                    {([['excavator', 'Xúc'], ['truck', 'Xe tải'], ['drill', 'Khoan'], ['dozer', 'Gạt']] as [Kind, string][]).map(([k, label]) => (
-                        <Box key={k} component="button" type="button" onClick={() => toggle('types', k)} sx={chip(filters.types[k], '#fbbf24')}>{label}</Box>
-                    ))}
-                </Box>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
-                    {(Object.keys(GROUP_LABEL) as StateGroup[]).map((g) => (
-                        <Box key={g} component="button" type="button" onClick={() => toggle('groups', g)} sx={chip(filters.groups[g], '#4ade80')}>{GROUP_LABEL[g]}</Box>
-                    ))}
-                    <Box component="button" type="button" onClick={() => setFilters((f) => ({ ...f, roads: !f.roads }))} sx={chip(filters.roads, '#ce90ff')}>Đường</Box>
-                    <Box component="button" type="button" onClick={() => setFilters((f) => ({ ...f, labels: !f.labels }))} sx={chip(filters.labels, '#7dd3fc')}>Nhãn</Box>
-                </Box>
-
+                {filterOpen && (
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.6, p: 0.8, borderRadius: 1.2, bgcolor: 'rgba(6,16,28,.86)', border: '1px solid rgba(255,255,255,.14)', backdropFilter: 'blur(4px)' }}>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
+                            {DEMO_TIERS.map((t) => (
+                                <Box key={t.id} component="button" type="button" onClick={() => toggle('tiers', t.id)} sx={chip(filters.tiers[t.id], t.color)} title={`${t.name} (độ lệch demo ${t.offset} m)`}>{t.id}</Box>
+                            ))}
+                            {([['excavator', 'Xúc'], ['truck', 'Xe tải'], ['drill', 'Khoan'], ['dozer', 'Gạt']] as [Kind, string][]).map(([k, label]) => (
+                                <Box key={k} component="button" type="button" onClick={() => toggle('types', k)} sx={chip(filters.types[k], '#fbbf24')}>{label}</Box>
+                            ))}
+                        </Box>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
+                            {(Object.keys(GROUP_LABEL) as StateGroup[]).map((g) => (
+                                <Box key={g} component="button" type="button" onClick={() => toggle('groups', g)} sx={chip(filters.groups[g], '#4ade80')}>{GROUP_LABEL[g]}</Box>
+                            ))}
+                        </Box>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
+                            <Box component="button" type="button" onClick={() => setFilters((f) => ({ ...f, labels: !f.labels }))} sx={chip(filters.labels, '#7dd3fc')}>Nhãn</Box>
+                            <Box component="button" type="button" onClick={() => setExIdx((i) => (i + 1) % EXAGGERATIONS.length)} sx={btn()} title="Phóng đại độ cao địa hình (ước lượng)">Cao ×{EXAGGERATIONS[exIdx]}</Box>
+                            <Box
+                                component="button"
+                                type="button"
+                                onClick={() => {
+                                    if (shift === 'on') recallToDepot(sim);
+                                    else resumeShift(sim);
+                                    setShift((s2) => (s2 === 'on' ? 'off' : 'on'));
+                                    api.current?.refreshSel();
+                                }}
+                                sx={btn(shift === 'off')}
+                                title="Hết ca: các xe được phân công về kho; ca mới: chạy lại"
+                            >
+                                {shift === 'on' ? 'Hết ca → về kho' : 'Ca mới'}
+                            </Box>
+                        </Box>
+                    </Box>
+                )}
             </Box>
 
             {/* Danh sách máy xúc (bên phải) */}
