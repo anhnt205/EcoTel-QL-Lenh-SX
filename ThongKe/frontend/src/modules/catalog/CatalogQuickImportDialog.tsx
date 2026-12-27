@@ -84,6 +84,7 @@ export function CatalogQuickImportDialog({
   onAdd,
   onClose,
   onOptionsChanged,
+  prepare,
 }: {
   fields: CatalogField[];
   options: Record<string, Opt[]>;
@@ -96,6 +97,8 @@ export function CatalogQuickImportDialog({
   onClose: () => void;
   /** Gọi sau khi tạo thêm mục danh mục tham chiếu — để cửa sổ cha nạp lại lựa chọn (dòng đỏ tự khớp lại). Không truyền = không hiện nút tạo. */
   onOptionsChanged?: () => void;
+  /** Xử lý dữ liệu nguồn trước khi ghép cột (vd tách một cột khoá ghép thành nhiều cột). */
+  prepare?: (rows: string[][]) => string[][];
 }) {
   // Dữ liệu NGUỒN đúng như dán/tải vào + cách ghép cột nguồn → trường của biểu mẫu. Bảng xem trước (`rows`) suy ra từ hai thứ đó:
   //  - có dòng tên cột trùng tên trường → ghép theo TÊN CỘT; không có → ghép theo thứ tự; người dùng chọn lại từng cột ở khu "Ghép cột".
@@ -171,7 +174,8 @@ export function CatalogQuickImportDialog({
 
   /** Nạp dữ liệu: lần đầu tự nhận dòng tên cột (nếu có); các lần dán thêm thì bỏ dòng tên cột lặp lại rồi nối vào. */
   const appendCells = (all: string[][]) => {
-    const nonEmpty = all.filter((r) => r.some((c) => c !== ""));
+    const filled = all.filter((r) => r.some((c) => c !== ""));
+    const nonEmpty = prepare ? prepare(filled) : filled;
     if (raw.length === 0) {
       const hm = nonEmpty[0] ? detectHeader(nonEmpty[0], targets) : null;
       if ((hm ? nonEmpty.length - 1 : nonEmpty.length) <= 0) return setError("Không thấy dòng dữ liệu nào trong nội dung vừa nạp.");

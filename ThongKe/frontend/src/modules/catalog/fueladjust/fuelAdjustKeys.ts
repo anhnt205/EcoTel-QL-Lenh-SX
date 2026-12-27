@@ -81,6 +81,28 @@ function firstChar(v: string): string {
   return t === "" ? "" : t.slice(0, 1);
 }
 
+/** Khoá ghép đúng như bảng tính: `<xe>_<hạng>_<DAT|Than>`, vd `CAT777E_C_DAT` (hạng "C1" lấy chữ đầu). */
+const COMPOSITE_KEY = /^\s*(.+?)_([ABC])\d?_(dat|than)\s*$/i;
+const MONTH_HEADER = /^\s*(th[aá]ng|t)\s*\d{1,2}(\.(cs|kc))?\s*$/i;
+
+/**
+ * Nhập liệu thông minh (2026-12-28, chủ dự án: "phần này bạn phải tạo khóa để nhập liệu thông minh"): bảng nguồn ghi MỘT cột khoá ghép
+ * thì tách thành 3 cột Chủng loại xe / Chất lượng / Phân loại; các cột số phía sau giữ nguyên thứ tự (đi vào Tháng 1, 2…).
+ * Dòng tiêu đề của bảng nguồn: có tên tháng thì giữ để ghép theo tên cột, không thì bỏ. Không có khoá ghép → trả nguyên.
+ */
+export function expandRowKeys(rows: string[][]): string[][] {
+  const first = rows.findIndex((r) => r.some((c) => COMPOSITE_KEY.test(c)));
+  if (first < 0) return rows;
+  const col = rows[first].findIndex((c) => COMPOSITE_KEY.test(c));
+  const put = (r: string[], three: string[]) => [...r.slice(0, col), ...three, ...r.slice(col + 1)];
+  return rows.flatMap((r, n) => {
+    const m = COMPOSITE_KEY.exec(r[col] ?? "");
+    if (m) return [put(r, [m[1], m[2].toUpperCase(), m[3].toUpperCase() === "DAT" ? "DAT" : "Than"])];
+    if (n > first) return [put(r, [r[col] ?? "", "", ""])];
+    return r.some((c) => MONTH_HEADER.test(c)) ? [put(r, ["Chủng loại xe", "Chất lượng", "Phân loại"])] : [];
+  });
+}
+
 /** Trung bình các giá trị số hợp lệ — bỏ ô trống/không phải số, null nếu không có ô nào. */
 export function averageOf(values: (string | undefined)[]): number | null {
   const nums = values

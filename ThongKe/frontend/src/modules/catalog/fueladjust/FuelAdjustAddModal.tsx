@@ -27,6 +27,7 @@ import {
   YEARLY_COL_LABEL,
   averageOf,
   classificationKeyOf,
+  expandRowKeys,
   monthColumnKeyOf,
   rowKeyOf,
   yearlyColumnKeyOf,
@@ -896,6 +897,7 @@ export function FuelAdjustAddModal({
     </div>
     {quickOpen && (
       <CatalogQuickImportDialog
+          prepare={expandRowKeys}
         fields={quickFields}
         options={quickOptions}
         nounPhrase="hệ số điều chỉnh NLĐM"
