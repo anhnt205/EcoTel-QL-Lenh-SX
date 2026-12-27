@@ -591,6 +591,29 @@ export const fuelCoalConvertFactorConfig: CatalogConfig = {
   ],
 };
 
+/** HSDML (2026-12-28): khoá Chủng loại xe (NL) + Hạng xe + Phân loại; NLĐM đã ĐCHS theo tháng = HSDML × Tổng NLĐM hiện hành_Ngthu. */
+export const fuelHsdmlFactorConfig: CatalogConfig = {
+  basePath: "/fuel-hsdml-factors",
+  title: "HSDML",
+  nounPhrase: "HSDML",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo thời gian, chủng loại xe, hạng, ghi chú",
+  description:
+    "Tra theo khoá Chủng loại xe (NL) + Hạng xe + Phân loại, lấy hệ số KC hoặc CS theo khu vực xúc của chuyến. NLĐM đã ĐCHS theo tháng = HSDML × Tổng NLĐM hiện hành_Ngthu. Khoá chưa khai thì các cột dùng HSDML để trống.",
+  uniqueCodeKey: null,
+  groupBy: "period",
+  labelKey: "period",
+  fields: [
+    periodField,
+    { key: "vehicleType", label: "Chủng loại xe (NL)", required: true, type: "text", multiSource: "vehicleTypes", placeholder: "Chọn chủng loại xe", width: "min-w-[220px]" },
+    { key: "rankLetter", label: "Hạng xe", required: true, type: "select", options: ["A", "B", "C"].map((v) => ({ value: v, label: v })), width: "min-w-[110px]" },
+    { key: "classification", label: "Phân loại", required: true, type: "select", options: [{ value: "DAT", label: "Đất" }, { value: "Than", label: "Than" }], width: "min-w-[130px]" },
+    { key: "factor", label: "Hệ số KC", required: true, type: "number", width: "min-w-[110px]" },
+    { key: "factorCs", label: "Hệ số CS", required: true, type: "number", width: "min-w-[110px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
 /**
  * Hệ số BSNL: MỖI LOẠI một cấu hình riêng với đúng các trường phù hợp (cùng bảng `fuel_norm_factors`, tách bằng
  * `bsnlType` cố định). Phải khớp FuelBsnlType.uses… phía backend — backend xoá trắng trường không thuộc loại.

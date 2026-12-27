@@ -5,6 +5,7 @@ import {
   fuelBsnlFactorConfigFor,
   fuelCoalConvertFactorConfig,
   fuelCoalFactorConfig,
+  fuelHsdmlFactorConfig,
   fuelRankFactorConfig,
   fuelRenovationFactorConfig,
   fuelSeasonFactorConfig,
@@ -14,6 +15,10 @@ import {
 /** Năm danh mục hệ số ĐMNL / BSNL tạo động — cùng một khung CatalogPage, khác cấu hình cột. */
 export function FuelSeasonFactors() {
   return <CatalogPage config={fuelSeasonFactorConfig} />;
+}
+
+export function FuelHsdmlFactors() {
+  return <CatalogPage config={fuelHsdmlFactorConfig} />;
 }
 
 export function FuelRankFactors() {

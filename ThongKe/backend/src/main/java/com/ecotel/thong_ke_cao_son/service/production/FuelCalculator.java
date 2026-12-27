@@ -175,6 +175,10 @@ public class FuelCalculator {
         BigDecimal ec = adjustmentFactor(grids.get(MATRIX_HS_DIEU_CHINH), vehicle, rankAtDay,
                 classification, areaGroup, base, trip, warnings);
         out.adjustmentFactor(ec);
+        out.hsdmlFactor(factors.hsdml(ProductionKeys.fuelAdjustRowKey(
+                        vehicle.getFuelClass() != null ? vehicle.getFuelClass().getCode() : null,
+                        vehicleRankCode(vehicle, rankAtDay), classification),
+                ProductionKeys.areaGroup(areaGroup, null), YearMonth.from(base.getProductionDate())));
         if (ec != null) {
             out.currentNorm(scale(bp.multiply(ec)));
         }

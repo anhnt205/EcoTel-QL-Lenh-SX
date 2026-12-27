@@ -204,6 +204,10 @@ public class ProductionResult {
     @Column(name = "fuel_adjust_factor", columnDefinition = "numeric")
     private BigDecimal fuelAdjustFactor;
 
+    /** EF — HSDML đã tra lúc tính. */
+    @Column(name = "hsdml_factor", precision = 19, scale = 6)
+    private BigDecimal hsdmlFactor;
+
     /** BQ — NLĐM hiện hành. */
     @Column(name = "fuel_current_norm", precision = 19, scale = 6)
     private BigDecimal fuelCurrentNorm;

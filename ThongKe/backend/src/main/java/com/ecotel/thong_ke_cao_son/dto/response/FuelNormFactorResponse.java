@@ -34,6 +34,10 @@ public class FuelNormFactorResponse {
     Integer priority;
     Integer roundDigits;
     BigDecimal factor;
+    /** HSDML: hệ số CS ({@code factor} là KC). */
+    BigDecimal factorCs;
+    String classification;
+    String rankLetter;
     String note;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;

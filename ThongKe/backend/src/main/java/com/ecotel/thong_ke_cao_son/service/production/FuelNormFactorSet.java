@@ -77,8 +77,30 @@ public final class FuelNormFactorSet {
     /** Hạng xe theo ngày (danh mục Hạng xe theo thời gian, 2026-12-24) — nạp cùng lúc với hệ số, một lần cho cả lượt tính. */
     private final VehicleRankTimeline ranks;
 
+    /** Một dòng HSDML: khoá {@code <Chủng loại xe (NL)>_<hạng>_<DAT|Than>}, hệ số KC / CS. */
+    public record Hsdml(String key, LocalDate from, LocalDate to, BigDecimal kc, BigDecimal cs) {}
+
+    private List<Hsdml> hsdml = List.of();
+
     public FuelNormFactorSet(List<Rule> rules) {
         this(rules, VehicleRankTimeline.empty());
+    }
+
+    /** Bản sao kèm danh mục HSDML. */
+    public FuelNormFactorSet withHsdml(List<Hsdml> rows) {
+        FuelNormFactorSet copy = new FuelNormFactorSet(rules, ranks);
+        copy.hsdml = List.copyOf(rows);
+        return copy;
+    }
+
+    /** HSDML của khoá trong tháng, theo nhóm khu vực (CS hoặc KC); chưa khai → null (cột nhiên liệu dùng HSDML để trống). */
+    public BigDecimal hsdml(String key, String areaGroup, YearMonth month) {
+        return hsdml.stream()
+                .filter(h -> h.key().equalsIgnoreCase(key))
+                .filter(h -> !month.isBefore(YearMonth.from(h.from())) && !month.isAfter(YearMonth.from(h.to())))
+                .max(Comparator.comparing(Hsdml::from))
+                .map(h -> "CS".equals(areaGroup) ? h.cs() : h.kc())
+                .orElse(null);
     }
 
     public FuelNormFactorSet(List<Rule> rules, VehicleRankTimeline ranks) {
@@ -100,6 +122,7 @@ public final class FuelNormFactorSet {
     public Set<FuelNormFactorKind> missingKinds() {
         Set<FuelNormFactorKind> missing = EnumSet.allOf(FuelNormFactorKind.class);
         rules.forEach(r -> missing.remove(r.kind()));
+        if (!hsdml.isEmpty()) missing.remove(FuelNormFactorKind.HSDML);
         return missing;
     }
 

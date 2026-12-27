@@ -125,6 +125,13 @@ export interface ProductionReportRow {
   fuelTotalBeforeAdjustment: number | null;
   fuelAdjustFactor: number | null;
   fuelCurrentNorm: number | null;
+  hsdmlFactor: number | null;
+  tkmSurveyRatio: number | null;
+  nldmQd1298: number | null;
+  nldmAccepted: number | null;
+  nldmAdjusted: number | null;
+  nldmAdjustDelta: number | null;
+  fuelNormReduced: number | null;
   productivityNorm: number | null;
 }
 

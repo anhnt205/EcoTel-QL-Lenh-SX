@@ -64,7 +64,11 @@ public class ProductionReportService {
         }
         Map<String, BigDecimal> coalCoef = new HashMap<>();
         VehicleRankTimeline ranks = vehicleRankPeriodService != null && !results.isEmpty() ? vehicleRankPeriodService.timeline() : VehicleRankTimeline.empty();
-        return results.stream().map(r -> withBeforeRock(toRow(r, areaByMonth, ranks), r, coalCoef)).toList();
+        return results.stream().map(r -> {
+            ProductionReportRowResponse row = withBeforeRock(toRow(r, areaByMonth, ranks), r, coalCoef);
+            fillNormReconciliation(row, r);
+            return row;
+        }).toList();
     }
 
     /** Khối của Áp Trắc địa theo Sản phẩm nghiệm thu — cùng quy tắc chia khối với {@code AreaApplicationReportService}. */
@@ -188,6 +192,31 @@ public class ProductionReportService {
                 : tonBefore.divide(f, 6, java.math.RoundingMode.HALF_UP);
         row.setM3CoalConvertedBeforeRock(conv);
         row.setM3ExcessBeforeRock(conv.signum() != 0 ? conv : r.getTotalM3());
+    }
+
+    private static BigDecimal times(BigDecimal a, BigDecimal b) {
+        return a == null || b == null ? null : a.multiply(b);
+    }
+
+    /**
+     * Cụm cột nhiên liệu sau cột Trắc địa (2026-12-28, chủ dự án), đúng cột EB, ED, EE, EG, EH, EI của sheet tinh toan; không làm tròn
+     * (trừ phép chia tỷ lệ, giữ 12 số lẻ). Tính từ số SAU trừ đá đã lưu nên hai tab cho cùng số nhiên liệu.
+     */
+    static void fillNormReconciliation(ProductionReportRowResponse row, ProductionResult r) {
+        BigDecimal tkm = r.getTotalTkm();
+        BigDecimal ratio = tkm == null ? null
+                : tkm.signum() == 0 ? BigDecimal.ONE
+                : r.getSurveyTkm() == null ? null : r.getSurveyTkm().divide(tkm, 12, java.math.RoundingMode.HALF_UP);
+        BigDecimal qd1828 = r.getFuelTotalBeforeAdjustment();
+        BigDecimal accepted = times(ratio, r.getFuelCurrentNorm());
+        BigDecimal adjusted = times(accepted, r.getHsdmlFactor());
+        boolean earth = ProductionKeys.CLASS_EARTH.equals(ProductionKeys.classify(r.getAcceptanceProduct()));
+        row.setTkmSurveyRatio(ratio);
+        row.setNldmQd1298(times(ratio, qd1828));
+        row.setNldmAccepted(accepted);
+        row.setNldmAdjusted(adjusted);
+        row.setNldmAdjustDelta(adjusted == null ? null : adjusted.subtract(accepted));
+        row.setFuelNormReduced(times(times(qd1828, earth ? new BigDecimal("0.98") : BigDecimal.ONE), r.getHsdmlFactor()));
     }
 
     private ProductionReportRowResponse toRow(ProductionResult r, Map<YearMonth, Map<String, AreaApplicationRowResponse>> areaByMonth,
@@ -346,6 +375,7 @@ public class ProductionReportService {
                 .fuelTotalBeforeAdjustment(r.getFuelTotalBeforeAdjustment())
                 .fuelAdjustFactor(r.getFuelAdjustFactor())
                 .fuelCurrentNorm(r.getFuelCurrentNorm())
+                .hsdmlFactor(r.getHsdmlFactor())
                 .productivityNorm(r.getProductivityNorm())
                 .build();
     }

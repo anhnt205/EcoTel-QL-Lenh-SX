@@ -60,6 +60,8 @@ public class FuelResult {
     private final BigDecimal totalBeforeAdjustment;
     /** EC — HS điều chỉnh NLĐM. */
     private final BigDecimal adjustmentFactor;
+    /** HSDML của khoá xe + hạng + phân loại theo nhóm khu vực (null = chưa khai). */
+    private final BigDecimal hsdmlFactor;
     /** BQ — NLĐM hiện hành. */
     private final BigDecimal currentNorm;
 

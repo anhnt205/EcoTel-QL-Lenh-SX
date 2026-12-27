@@ -606,6 +606,7 @@ public class ProductionCalculationService {
             case COAL_CN_NK -> "Hệ số Than (CN-NK)";
             case BSNL -> "Hệ số BSNL";
             case COAL_CONVERT -> "Hệ số than quy đổi";
+            case HSDML -> "HSDML";
         };
     }
 
@@ -825,6 +826,7 @@ public class ProductionCalculationService {
         result.setFuelBaseConsumption(fuel.getBaseConsumption());
         result.setFuelTotalBeforeAdjustment(fuel.getTotalBeforeAdjustment());
         result.setFuelAdjustFactor(fuel.getAdjustmentFactor());
+        result.setHsdmlFactor(fuel.getHsdmlFactor());
         result.setFuelCurrentNorm(fuel.getCurrentNorm());
         result.setProductivityNorm(fuel.getProductivityNorm());
 

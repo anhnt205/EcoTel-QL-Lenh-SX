@@ -196,5 +196,12 @@ public class ProductionReportRowResponse {
     BigDecimal fuelTotalBeforeAdjustment;
     BigDecimal fuelAdjustFactor;
     BigDecimal fuelCurrentNorm;
+    BigDecimal hsdmlFactor;
+    @lombok.Setter BigDecimal tkmSurveyRatio;
+    @lombok.Setter BigDecimal nldmQd1298;
+    @lombok.Setter BigDecimal nldmAccepted;
+    @lombok.Setter BigDecimal nldmAdjusted;
+    @lombok.Setter BigDecimal nldmAdjustDelta;
+    @lombok.Setter BigDecimal fuelNormReduced;
     BigDecimal productivityNorm;
 }

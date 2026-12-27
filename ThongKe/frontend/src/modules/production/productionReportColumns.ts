@@ -24,6 +24,8 @@ export interface ReportColumn {
   scale?: number;
   /** Số chữ số thập phân TỐI THIỂU (mặc định 0 = bỏ số 0 đuôi); đặt = `scale` để luôn bù đủ số 0 (vd 0,990). */
   minScale?: number;
+  /** Số có dấu: dương hiện "+", âm hiện "-". */
+  signed?: boolean;
   width: string;
   /** Giá trị tính ra từ dòng (thay vì đọc thẳng trường `key`). */
   value?: (row: ProductionReportRow) => unknown;
@@ -241,6 +243,14 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   // 2026-12-25 (chủ dự án: "hiển thị 5 chữ số thập phân, còn nhân nguyên bản"): luôn đủ 5 số lẻ (1,00000); phép nhân dùng số gốc
   { ...n("hsTdiaTan", "HS.Tdia.Tan", 5, "DY"), minScale: 5 },
   { ...n("hsTdiaTkm", "HS.Tdia.Tkm", 5, "DZ"), minScale: 5 },
+  // 2026-12-28 (chủ dự án: "thêm các cột này, cho sau mấy cột TĐ.") — tính ở máy chủ, đúng cột EB, ED, EE, EF, EG, EH, EI
+  n("nldmQd1298", "TỔNG NLDM (QĐ 1298, ngày 27/2/2025)-SoNgthu", 2, "EB"),
+  { ...n("tkmSurveyRatio", "TyLe_Tkm(tk/td)", 5, "ED"), minScale: 0 },
+  n("nldmAdjusted", "NLĐM đã ĐCHS theo tháng", 2, "EE"),
+  { ...n("hsdmlFactor", "HSDML", 4, "EF"), minScale: 0 },
+  n("nldmAccepted", "Tổng NLĐM hiện hành_Ngthu", 2, "EG"),
+  { ...n("nldmAdjustDelta", "(+/-)NL SauDC", 2, "EH"), signed: true },
+  n("fuelNormReduced", "Nhiên liệu ĐM (Áp 2%)", 2, "EI"),
   t("acceptanceProduct", "Tên nghiệm thu", "AG"),
   e("bbntMaHangHoa", "BBNT-Mã hàng hóa"),
   j("nhomTangMayXuc", "Nhóm tầng + Máy xúc", (r) => joinKey(r.benchGroup, r.excavatorCode)),
@@ -314,6 +324,11 @@ export const SUM_COLUMN_KEYS: ReadonlySet<string> = new Set([
   "bsnlDuot",
   "fuelTotalBeforeAdjustment",
   "fuelCurrentNorm",
+  "nldmQd1298",
+  "nldmAdjusted",
+  "nldmAccepted",
+  "nldmAdjustDelta",
+  "fuelNormReduced",
   "__chenhCaoNlxM3",
   "totalTonNoMoisture",
   "totalTkmNoMoisture",
@@ -366,6 +381,7 @@ export function formatCell(value: unknown, col: ReportColumn): string {
   // 2026-12-08 (chủ dự án: "bỏ bớt số 0 ở bảng sản lượng thống kê"): không còn bù số 0 cuối — 5,200 → 5,2; 315,000 → 315;
   // 0,000000 → 0. Vẫn làm tròn tối đa `scale` chữ số lẻ như cũ.
   return num.toLocaleString("vi-VN", {
+    ...(col.signed ? { signDisplay: "exceptZero" as const } : {}),
     minimumFractionDigits: Math.min(col.minScale ?? 0, col.scale ?? 0), // minScale > 0 = luôn đủ số lẻ (HSTĐ, Tổng km)
     maximumFractionDigits: col.scale ?? 0,
   });
