@@ -54,14 +54,17 @@ const SUMMARY_SCALE = [0, 0, 0, 0, 0, 0];
  * Ghi MỘT bảng chéo vào sheet: tiêu đề 3 tầng (TT + tên dòng gộp dọc 3 ô, các cột số theo headerRows) rồi các dòng số liệu, kẻ khung đủ n ô.
  * Trả các dòng tiêu đề (để đặt cỡ chữ). Dùng chung cho biểu một bảng (exportCross) và biên bản nhiều bảng (NtDocPaper).
  */
-export function writeCrossTable(ws: Worksheet, table: CrossTable, rowLabel: string, n: number): number[] {
+export function writeCrossTable(ws: Worksheet, table: CrossTable, rowLabel: string, n: number, side?: [string, string]): number[] {
+  // cột chữ đầu dòng: TT | tên dòng, hoặc TT | trước | tên dòng | sau (5A / 6A)
+  const lead = side ? 4 : 2;
+  const labels = side ? ["TT", side[0], rowLabel, side[1]] : ["TT", rowLabel];
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   const start = ws.rowCount + 1;
   const heads = headerRows(table.columns);
   const headRows = [start, start + 1, start + 2];
   const taken = new Set<string>();
   heads.forEach((row, ri) => {
-    let c = 3;
+    let c = lead + 1;
     for (const cell of row) {
       while (taken.has(`${ri}:${c}`)) c++;
       const r = start + ri;
@@ -71,10 +74,10 @@ export function writeCrossTable(ws: Worksheet, table: CrossTable, rowLabel: stri
       c += cell.colSpan;
     }
   });
-  ws.getCell(start, 1).value = "TT";
-  ws.getCell(start, 2).value = rowLabel;
-  ws.mergeCells(start, 1, start + 2, 1);
-  ws.mergeCells(start, 2, start + 2, 2);
+  labels.forEach((text, i) => {
+    ws.getCell(start, i + 1).value = text;
+    ws.mergeCells(start, i + 1, start + 2, i + 1);
+  });
   for (let r = start; r < start + 3; r++)
     for (let c = 1; c <= n; c++) {
       const cell = ws.getCell(r, c);
@@ -84,12 +87,13 @@ export function writeCrossTable(ws: Worksheet, table: CrossTable, rowLabel: stri
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBE5F1" } };
     }
   for (const row of table.rows) {
-    const r = ws.addRow([row.no, row.label, ...row.cells.map((v) => (v === null || v === 0 ? null : v))]);
+    const texts = side ? [row.no, row.before ?? "", row.label, row.after ?? ""] : [row.no, row.label];
+    const r = ws.addRow([...texts, ...row.cells.map((v) => (v === null || v === 0 ? null : v))]);
     // kẻ khung đủ n ô: eachCell bỏ qua các ô trống ở cuối dòng nên trước đây mất đường kẻ / cột trống bên phải
     for (let c = 1; c <= n; c++) {
       const cell = r.getCell(c);
       cell.border = border;
-      if (c > 2) cell.numFmt = (table.columns[c - 3]?.scale ?? 0) > 0 ? "#,##0.000" : "#,##0";
+      if (c > lead) cell.numFmt = (table.columns[c - lead - 1]?.scale ?? 0) > 0 ? "#,##0.000" : "#,##0";
     }
     if (row.kind === "note") r.font = { italic: true };
     else if (row.kind !== "row") r.font = { bold: true };
@@ -97,11 +101,11 @@ export function writeCrossTable(ws: Worksheet, table: CrossTable, rowLabel: stri
   return headRows;
 }
 
-async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string, summary: ExcavatorSummaryRow[] = [], preamble?: string) {
+async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string, summary: ExcavatorSummaryRow[] = [], preamble?: string, side?: [string, string]) {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
   const wb = new Excel.Workbook();
   const ws = wb.addWorksheet("Biểu", { pageSetup: { margins: MODERATE_MARGINS } });
-  const n = 2 + table.columns.length;
+  const n = (side ? 4 : 2) + table.columns.length;
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   writeExcelHeading(ws, n, { unit, formCode, title, period });
   const bodyFrom = ws.rowCount + 1;
@@ -113,7 +117,7 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
     pr.getCell(1).alignment = { wrapText: true, vertical: "top" };
     pr.height = 32;
   }
-  headRows.push(...writeCrossTable(ws, table, rowLabel, n));
+  headRows.push(...writeCrossTable(ws, table, rowLabel, n, side));
   if (summary.length) {
     ws.addRow([]);
     const hr = ws.addRow(["", "Tổng hợp theo máy xúc", ...EXCAVATOR_SUMMARY_HEAD]);
@@ -129,8 +133,9 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
   ws.addRow([]);
   const sr = ws.addRow(signers.map((s) => s));
   sr.font = { bold: true };
-  ws.getColumn(2).width = 22;
+  ws.getColumn(2).width = side ? 12 : 22;
   for (let c = 3; c <= n; c++) ws.getColumn(c).width = 12;
+  if (side) ws.getColumn(3).width = 30;
   applyBodyFonts(ws, bodyFrom, headRows);
   await saveWorkbook(wb, file);
 }
@@ -204,7 +209,7 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
   const period = spec.daily && effDay ? `Ngày ${pad(Number(effDay))} tháng ${pad(month)} năm ${year}` : `THÁNG ${pad(month)} NĂM ${year}`;
   const periodLine = shift ? `${period} — Ca ${shift}` : period;
   const lastDay = new Date(year, month, 0).getDate();
-  const width = Math.max(760, 260 + table.columns.length * 84);
+  const width = Math.max(760, (spec.sideColumns ? 480 : 260) + table.columns.length * 84);
   // bảng rộng hơn khung: cho thu nhỏ vừa khung để không phải kéo ngang mới thấy các cột bên phải
   const boxRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null); // tờ biểu — nút In
@@ -289,7 +294,7 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
           onClick={() => {
             const file = `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`;
             if (is3a) void exportDaily3a(table, { unit: unitText, formCode: spec.formCode, title: title3a }, spec.footnote ?? "", spec.signers, summary, `${spec.id}_${unit || "tat-ca"}_${pad(Number(effDay))}-${pad(month)}-${year}.xlsx`);
-            else void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, file, spec.formCode, summary, spec.preamble);
+            else void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, file, spec.formCode, summary, spec.preamble, spec.sideColumns);
           }}
         >
           <Download className="h-4 w-4" /> Tải xuống (Excel)
@@ -313,7 +318,9 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
                 {heads.map((hr, i) => (
                   <tr key={i}>
                     {i === 0 && <th rowSpan={3} className={`${TD} text-[14pt] w-10 bg-[#dbe5f1]`}>TT</th>}
+                    {i === 0 && spec.sideColumns && <th rowSpan={3} className={`${TD} text-[14pt] bg-[#dbe5f1]`}>{spec.sideColumns[0]}</th>}
                     {i === 0 && <th rowSpan={3} className={`${TD} text-[14pt] min-w-[110px] bg-[#dbe5f1]`}>{spec.rowLabel}</th>}
+                    {i === 0 && spec.sideColumns && <th rowSpan={3} className={`${TD} text-[14pt] bg-[#dbe5f1]`}>{spec.sideColumns[1]}</th>}
                     {hr.map((c, j) => (
                       <th key={j} colSpan={c.colSpan} rowSpan={c.rowSpan} className={`${TD} text-[14pt] whitespace-pre-line bg-[#dbe5f1] text-center font-bold`}>{c.text}</th>
                     ))}
@@ -322,12 +329,14 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
               </thead>
               <tbody>
                 {table.rows.length === 0 && (
-                  <tr><td colSpan={2 + table.columns.length} className={`${TD} py-6 text-center italic text-slate-500`}>{waitDay ? "Tháng này chưa có ngày nào có số liệu." : "Không có số liệu trong kỳ / bộ lọc này."}</td></tr>
+                  <tr><td colSpan={(spec.sideColumns ? 4 : 2) + table.columns.length} className={`${TD} py-6 text-center italic text-slate-500`}>{waitDay ? "Tháng này chưa có ngày nào có số liệu." : "Không có số liệu trong kỳ / bộ lọc này."}</td></tr>
                 )}
                 {table.rows.map((r, i) => (
                   <tr key={i} className={ROW_CLASS[r.kind]}>
                     <td className={`${TD} text-center`}>{r.no}</td>
+                    {spec.sideColumns && <td className={`${TD} whitespace-nowrap`}>{r.before}</td>}
                     <td className={`${TD} whitespace-pre ${(r.kind === "row" && (spec.groupDim || spec.groupOf || spec.sectionOf)) || r.kind === "note" ? "pl-4" : ""}`}>{r.label}</td>
+                    {spec.sideColumns && <td className={`${TD} whitespace-nowrap`}>{r.after}</td>}
                     {r.cells.map((v, j) => <td key={j} className={`${TD} text-right tabular-nums`}>{fmtCross(v, table.columns[j].scale)}</td>)}
                   </tr>
                 ))}

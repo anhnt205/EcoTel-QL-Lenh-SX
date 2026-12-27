@@ -1,159 +1,212 @@
 /**
- * Mẫu 5A (sản lượng vận chuyển ĐẤT ĐÁ) và 6A (sản lượng vận chuyển THAN) của PXVT — dựng lại theo Excel chủ dự án gửi 2026-12-27
- * ("Tháng 10 MẪU 5A, 6A thêm xe roda - tách dabunke": sheet 5A / 6A (STK) và 5A / 6A (TĐ)). Mỗi mẫu có hai bản: SỐ THỐNG KÊ (totalM3 / totalTon / totalTkm)
- * và SỐ TRẮC ĐỊA (surveyM3 / surveyTon / surveyTkm); lọc theo từng PXVT (đơn vị quản lý của xe).
- *
- * Dòng: mục (A Vận chuyển đất / B Vận chuyển đá xít; 6A: I Than nguyên khai sản xuất / II Chuyển tải công nghệ) › nhóm theo CỘT 5a của chuyến
- * (CLH mẫu 5a của chủng loại hàng, máy chủ tính theo hàm Excel — trường clh5a) › từng máy xúc; dưới nhóm có các dòng a, b, c… = cộng theo ĐƠN VỊ XÚC
- * của máy (CTKT1, CTKT2, CTKT3, CKCĐ, STTT — cột QLTB của Excel). Cột: Tổng cộng, rồi từng chủng loại xe + nhóm hạng (Roda riêng,
- * khoá vehicleTypeRankGroupRodaKey, vd CAT777E_C, CAT777E_C_Roda) × (Chuyến, m3 | Tấn, Tkm).
- * Hàm thuần — có test (tests/pxvt56.test.ts).
+ * Mẫu 5A (vận chuyển ĐẤT ĐÁ) và 6A (vận chuyển THAN) — đúng bố cục và công thức của Excel chủ dự án gửi ("Tháng 10 MẪU 5A, 6A thêm xe
+ * roda - tách dabunke", sheet 5A(STK) / 6A(STK); bản số trắc địa cùng bố cục). Cột đầu dòng: TT | QLTB | Máy xúc | Mã hàng; cột số theo
+ * TỪNG PXVT: các chủng loại xe (khoá vehicleTypeRankGroupRodaKey, vd CAT777E_C_Roda) rồi "TỔNG VTx", nhiều PXVT thì thêm "TỔNG CỘNG CTY".
+ * Dòng cố định theo mẫu (mục, nhóm mã 5a, dòng a, b, c… theo đơn vị xúc, dòng "Trong đó", dòng kiểm tra tổng); máy xúc chỉ hiện khi có số.
+ * Công thức Excel: chuyến bùn trộn / bùn chặn được ghi 2 dòng (B.TRON + DBTron) nên dòng máy của Đất CBSX và Đất CN TRỪ dòng bùn —
+ * các tổng cộng từ dòng máy, mỗi chuyến chỉ tính một lần. Hàm thuần — có test (tests/pxvt56.test.ts).
  */
-import { blankLabel, foldVi, natural, sortKey, type CrossColumn, type CrossLine, type CrossNote, type CrossSpec } from "./crossForm";
+import { blankLabel, foldVi, natural, type CrossColumn, type CrossLine, type CrossRow, type CrossSpec } from "./crossForm";
 
 /** Khoá so khớp mã: bỏ dấu, chữ thường, bỏ khoảng trắng / "_" / "." / "-" / "+" ("SPNT.BC" = "spnt bc", "cam7_8" = "Cám 7+8"). */
 export const codeNorm = (s: string | undefined) => foldVi(s).replace(/[\s_.\-+]+/g, "");
 
+const unitOf = (l: CrossLine) => foldVi(l.x?.excavatorUnitCode).trim();
 const x5 = (l: CrossLine) => codeNorm(l.x?.clh5a);
 const x4 = (l: CrossLine) => codeNorm(l.x?.clh4a);
-const ttl = (l: CrossLine) => codeNorm(l.x?.cargoTtlCode);
+const cargo = (l: CrossLine) => codeNorm(l.x?.cargoTypeCode);
 
-/** Đơn vị xúc của máy (cột QLTB của Excel: KhaiThac1/2/3, CKCĐ-1, STTT-1) — mã phòng ban máy xúc. */
-const QLTB: [string, string][] = [["a", "CTKT1"], ["b", "CTKT2"], ["c", "CTKT3"], ["d", "CKCĐ"], ["e", "STTT"]];
-const qltbNotes = (): CrossNote[] =>
-  QLTB.map(([no, code]) => ({ no, label: code, pick: (l: CrossLine) => foldVi(l.x?.excavatorUnitCode).trim() === foldVi(code) }));
+/** Đơn vị xúc (cột QLTB của Excel: KhaiThac1/2/3, CKCĐ-1, STTT-1 — phần mềm dùng mã phòng ban máy xúc). */
+const UNITS_SPNT = ["CTKT1", "CTKT2", "CTKT3"];
+const UNITS_DAT = ["CTKT1", "CTKT2", "CTKT3", "CKCĐ"];
+const UNITS_XIT = ["CTKT1", "CTKT3", "STTT", "CKCĐ"];
+/** Chuyến bùn trộn / bùn chặn ghi thêm dòng riêng — không cộng vào dòng máy của Đất CBSX, Đất CN. */
+const MUD = ["btron", "bchan", "btroncn", "bchancn"];
 
-// ---------------------------------------------------------------- 5A (đất đá)
+/** Dòng "Trong đó" / kiểm tra tổng: [nhãn, mã hàng, chọn dòng]. */
+type Pick = [string, string, (l: CrossLine) => boolean];
+const byCargo = (label: string, code: string): Pick => [label, code, (l) => cargo(l) === codeNorm(code)];
+const by4a = (label: string, code: string): Pick => [label, code, (l) => x4(l) === codeNorm(code)];
+const CN_NOTES = [byCargo("Trong đó: Bùn trộn CN", "B.TRON.CN"), byCargo("Trong đó: Bùn chặn CN", "B.chan.CN")];
+const CN_END = [byCargo("Kiểm tra tổng B.TRON.CN", "B.TRON.CN"), byCargo("Kiểm tra tổng B.chan.CN", "B.chan.CN")];
 
-interface Group5 {
+interface Block {
+  no: string;
+  label: string;
+  /** mã 5a như cột "Mã hàng" của Excel */
+  code: string;
   /** mã 5a đã chuẩn hoá (codeNorm) */
   codes: string[];
-  sec: string;
-  key: string;
+  /** có dòng a, b, c… theo đơn vị xúc */
+  units?: string[];
+  /** liệt kê từng máy xúc (lettered: đánh a, b, c… như mục 6A-II.1) */
+  machines?: boolean;
+  lettered?: boolean;
+  /** dòng con cố định theo mã 5a (Cám, Bã sàng) */
+  items?: [string, string][];
+  excludeMud?: boolean;
+  notes?: Pick[];
+  end?: Pick[];
 }
-const SEC5 = {
-  a: sortKey(1, "A", "Vận chuyển đất"),
-  b: sortKey(2, "B", "Vận chuyển đá xít"),
-  other: sortKey(3, "C", "Chưa gán CLH (5a) của chủng loại hàng"),
-};
-const G5 = {
-  spnt: sortKey(1, "1", "ĐĐLT từ vỉa"),
-  cbsx: sortKey(2, "2", "Đất CBSX"),
-  cn: sortKey(3, "3", "Đất CN"),
-  pa: sortKey(4, "4", "Đất PA"),
-  pcmb: sortKey(5, "5", "Đất PCMB"),
-  kpmb: sortKey(6, "6", "Đất KPMB"),
-  xitNk: sortKey(1, "1", "Đá loại từ NK"),
-  xitSpnt: sortKey(2, "2", "Đá loại từ SPNT"),
-  other: sortKey(1, "", "Đất đá khác"),
-};
-/** Mã 5a → mục / nhóm của mẫu 5A (cột D "Mã hàng" của Excel: SPNT, DatSX, DatCN, PA, PCMB, KPMB, XitNK, XitSPNT). */
-const GROUPS5: Group5[] = [
-  { codes: ["spnt"], sec: SEC5.a, key: G5.spnt },
-  { codes: ["datsx"], sec: SEC5.a, key: G5.cbsx },
-  { codes: ["datcn"], sec: SEC5.a, key: G5.cn },
-  { codes: ["pa"], sec: SEC5.a, key: G5.pa },
-  { codes: ["pcmb"], sec: SEC5.a, key: G5.pcmb },
-  { codes: ["kpmb"], sec: SEC5.a, key: G5.kpmb },
-  { codes: ["xitnk"], sec: SEC5.b, key: G5.xitNk },
-  { codes: ["xitspnt"], sec: SEC5.b, key: G5.xitSpnt },
+
+const BLOCKS5: { no: string; label: string; blocks: Block[] }[] = [
+  {
+    no: "A",
+    label: "Vận chuyển đất",
+    blocks: [
+      { no: "1", label: "ĐĐLT từ vỉa", code: "SPNT", codes: ["spnt"], units: UNITS_SPNT, machines: true },
+      {
+        no: "2", label: "Đất CBSX", code: "DatSX", codes: ["datsx"], units: UNITS_DAT, machines: true, excludeMud: true,
+        notes: [byCargo("Trong đó: Bùn trộn", "B.TRON"), byCargo("Trong đó: Bùn chặn", "B.chan"), byCargo("Trong đó: Bùn ướt", "B.Duot")],
+        end: [byCargo("Kiểm tra tổng Bùn trộn", "B.TRON"), byCargo("Kiểm tra tổng Bùn chặn", "B.chan"), byCargo("Kiểm tra tổng Bùn ướt", "B.Duot")],
+      },
+      {
+        no: "3", label: "Đất CN", code: "DatCN", codes: ["datcn"], units: UNITS_DAT, machines: true, excludeMud: true,
+        notes: [...CN_NOTES, byCargo("Trong đó: Bùn ướt CN", "B.DUot.CN"), by4a("Trong đó đất đổ bồi trộn bùn", "Dat.dbtb"), by4a("Trong đó đá bunke", "DaBunKe")],
+        end: [...CN_END, byCargo("Kiểm tra tổng B.DUot.CN", "B.DUot.CN"), by4a("Trong đó đất đổ bồi trộn bùn", "Dat.dbtb"), by4a("Trong đó đá bunke", "DaBunKe")],
+      },
+      { no: "4", label: "Đất PA", code: "PA", codes: ["pa"], units: UNITS_DAT, machines: true, notes: CN_NOTES, end: CN_END },
+      { no: "5", label: "Đất PCMB", code: "PCMB", codes: ["pcmb"], units: UNITS_DAT, machines: true, notes: CN_NOTES, end: CN_END },
+      { no: "6", label: "Đất KPMB", code: "KPMB", codes: ["kpmb"], units: UNITS_DAT, machines: true, notes: CN_NOTES, end: CN_END },
+    ],
+  },
+  {
+    no: "B",
+    label: "Vận chuyển đá xít",
+    blocks: [
+      { no: "1", label: "Đá loại từ NK", code: "XitNK", codes: ["xitnk"], units: UNITS_XIT, machines: true },
+      { no: "2", label: "Đá loại từ SPNT", code: "XitSPNT", codes: ["xitspnt"], units: UNITS_XIT, machines: true },
+    ],
+  },
 ];
-const group5Of = (l: CrossLine) => GROUPS5.find((g) => g.codes.includes(x5(l)));
 
-const bunTron = (l: CrossLine) => ttl(l) === "buntron";
-const bunChan = (l: CrossLine) => ttl(l) === "bchan";
-const is4a = (code: string) => (l: CrossLine) => x4(l) === codeNorm(code);
-const note = (label: string, pick: (l: CrossLine) => boolean): CrossNote => ({ label, pick });
+/** 6A mục I — Than nguyên khai sản xuất (không có dòng nhóm). */
+const THAN_NK: Block = { no: "", label: "", code: "ThanNK", codes: ["thannk"], units: UNITS_DAT, machines: true };
+/** 6A mục II — chuyển tải công nghệ. */
+const BLOCKS6: Block[] = [
+  { no: "1", label: "Than Nguyên Khai Công Nghệ", code: "NKCN", codes: ["nkcn"], machines: true, lettered: true },
+  {
+    no: "2", label: "Cám sạch chuyển tải công nghệ", code: "", codes: ["cam1", "cam34", "cam5", "cam6", "cam78"],
+    items: [["cam1", "Cám 1"], ["cam3_4", "Cám 3+4a"], ["cam5", "Cám 5"], ["cam6", "Cám 6"], ["cam7_8", "Cám 7+Cám 8"]],
+  },
+  { no: "3", label: "Nguyên khai sơ tuyển", code: "NKST", codes: ["nkst"] },
+  { no: "4", label: "Bã sàng", code: "", codes: ["bsnk", "bsspnt"], items: [["BSNK", "Bã sàng NK"], ["BSSPNT", "ĐĐLT (CBDD)"]] },
+  { no: "5", label: "Cục don", code: "don", codes: ["don"] },
+  { no: "6", label: "ĐĐLT Bãi chứa", code: "SPNT.BC", codes: ["spntbc"], machines: true },
+  { no: "7", label: "NK CB cục nhặt tay", code: "NK cục NT", codes: ["nkcucnt"] },
+  { no: "8", label: "Cục xô", code: "Cucxo", codes: ["cucxo"] },
+  { no: "9", label: "Đất đá lẫn than xúc dọn sơ tuyển", code: "ddlt xd", codes: ["ddltxd", "ddltxucdon"] },
+  { no: "10", label: "Bùn 3b", code: "bunCTNB", codes: ["bunctnb"] },
+];
 
-/** "Trong đó" dưới TỪNG máy xúc (Excel: Bùn trộn, Bùn chặn, Bùn ướt; ở Đất CN có thêm bùn CN, đất đổ bồi trộn bùn, đá bunke). Dòng không có số bị bỏ. */
-const ROW_NOTES5: Record<string, CrossNote[]> = {
-  [G5.cbsx]: [note("Trong đó: Bùn trộn", bunTron), note("Trong đó: Bùn chặn", bunChan), note("Trong đó: Bùn ướt", is4a("D.uot"))],
-  [G5.cn]: [
-    note("Trong đó: Bùn trộn CN", bunTron),
-    note("Trong đó: Bùn chặn CN", bunChan),
-    note("Trong đó: Bùn ướt CN", is4a("D.uot CN")),
-    note("Trong đó đất đổ bồi trộn bùn", is4a("Dat.dbtb")),
-    note("Trong đó đá bunke", is4a("DaBunKe")),
-  ],
-  [G5.pa]: [note("Trong đó: Bùn trộn CN", bunTron), note("Trong đó: Bùn chặn CN", bunChan)],
-  [G5.pcmb]: [note("Trong đó: Bùn trộn CN", bunTron), note("Trong đó: Bùn chặn CN", bunChan)],
-  [G5.kpmb]: [note("Trong đó: Bùn trộn CN", bunTron), note("Trong đó: Bùn chặn CN", bunChan)],
-};
+type Cells = (sub: CrossLine[]) => (number | null)[];
+const LETTERS = "abcdefghijklmnopqrstuvwxyz";
+const counted = (b: Block, lines: CrossLine[]) => (b.excludeMud ? lines.filter((l) => !MUD.includes(cargo(l))) : lines);
 
-// ---------------------------------------------------------------- 6A (than)
-
-const SEC6 = {
-  i: sortKey(1, "I", "Than Nguyên Khai Sản Xuất"),
-  ii: sortKey(2, "II", "Chuyển tải công nghệ"),
-  other: sortKey(3, "III", "Chưa gán CLH (5a) của chủng loại hàng"),
-};
-/** Nhóm "than nguyên khai sản xuất" không in dòng nhóm (mục I đã là dòng tổng, dưới là dòng a, b, c… rồi từng máy xúc). */
-const G6_HIDDEN = sortKey(0, "", "");
-const G6 = {
-  nkcn: sortKey(1, "1", "Than Nguyên Khai Công Nghệ"),
-  cam: sortKey(2, "2", "Cám sạch chuyển tải công nghệ"),
-  nkst: sortKey(3, "3", "Nguyên khai sơ tuyển"),
-  basang: sortKey(4, "4", "Bã sàng"),
-  don: sortKey(5, "5", "Cục don"),
-  baiChua: sortKey(6, "6", "ĐĐLT Bãi chứa"),
-  nkNt: sortKey(7, "7", "NK CB cục nhặt tay"),
-  cucXo: sortKey(8, "8", "Cục xô"),
-  xucDon: sortKey(9, "9", "Đất đá lẫn than xúc dọn sơ tuyển"),
-  bun3b: sortKey(10, "10", "Bùn 3b"),
-  other: sortKey(1, "", "Than khác"),
-};
-/** Dòng con của nhóm Cám / Bã sàng: mỗi mã 5a một dòng, đúng nhãn Excel. */
-const ITEMS6: Record<string, [string, string][]> = {
-  [G6.cam]: [["cam1", "Cám 1"], ["cam34", "Cám 3+4a"], ["cam5", "Cám 5"], ["cam6", "Cám 6"], ["cam78", "Cám 7+Cám 8"]],
-  [G6.basang]: [["bsnk", "Bã sàng NK"], ["bsspnt", "ĐĐLT (CBDD)"]],
-};
-interface Group6 {
-  codes: string[];
-  sec: string;
-  key: string;
+/** Dòng a, b, c… theo đơn vị xúc: đơn vị cố định của mẫu rồi đơn vị khác có số. */
+function unitRows(units: string[], lines: CrossLine[], cells: Cells): CrossRow[] {
+  const known = units.map((u) => foldVi(u));
+  const extra = [...new Map(lines.filter((l) => !known.includes(unitOf(l))).map((l) => [unitOf(l), l.x?.excavatorUnitCode || "Chưa gán đơn vị xúc"])).entries()];
+  return [...units.map((u) => [foldVi(u), u] as const), ...extra].map(([key, name], i) => ({
+    kind: "row", no: LETTERS[i] ?? "", before: name, label: name, after: "", cells: cells(lines.filter((l) => unitOf(l) === key)),
+  }));
 }
-const GROUPS6: Group6[] = [
-  { codes: ["thannk"], sec: SEC6.i, key: G6_HIDDEN },
-  { codes: ["nkcn"], sec: SEC6.ii, key: G6.nkcn },
-  { codes: ["cam1", "cam34", "cam5", "cam6", "cam78"], sec: SEC6.ii, key: G6.cam },
-  { codes: ["nkst"], sec: SEC6.ii, key: G6.nkst },
-  { codes: ["bsnk", "bsspnt"], sec: SEC6.ii, key: G6.basang },
-  { codes: ["don"], sec: SEC6.ii, key: G6.don },
-  { codes: ["spntbc"], sec: SEC6.ii, key: G6.baiChua },
-  { codes: ["nkcucnt"], sec: SEC6.ii, key: G6.nkNt },
-  { codes: ["cucxo"], sec: SEC6.ii, key: G6.cucXo },
-  { codes: ["ddltxd", "ddltxucdon"], sec: SEC6.ii, key: G6.xucDon },
-  { codes: ["bunctnb"], sec: SEC6.ii, key: G6.bun3b },
-];
-const group6Of = (l: CrossLine) => GROUPS6.find((g) => g.codes.includes(x5(l)));
-/** Nhóm chỉ có MỘT dòng số trong Excel (không liệt kê máy xúc). */
-const ROW_ONLY6 = new Set([G6.nkst, G6.don, G6.nkNt, G6.cucXo, G6.xucDon, G6.bun3b]);
+
+/** Từng máy xúc có số (xếp theo đơn vị xúc rồi số máy), kèm dòng "Trong đó" khi có số. */
+function machineRows(b: Block, lines: CrossLine[], cells: Cells): CrossRow[] {
+  const by = new Map<string, CrossLine[]>();
+  for (const l of lines) (by.get(l.row) ?? by.set(l.row, []).get(l.row)!).push(l);
+  const order = (ls: CrossLine[]) => {
+    const i = (b.units ?? []).findIndex((u) => foldVi(u) === unitOf(ls[0]));
+    return i < 0 ? 99 : i;
+  };
+  return [...by.entries()]
+    .sort((x, y) => order(x[1]) - order(y[1]) || natural(x[0], y[0]))
+    .flatMap(([machine, ls], i): CrossRow[] => {
+      const name = machine || blankLabel("excavator");
+      const notes: CrossRow[] = (b.notes ?? [])
+        .map(([label, code, pick]): CrossRow => ({ kind: "note", no: "*", before: name, label, after: code, cells: cells(ls.filter(pick)) }))
+        .filter((r) => r.cells.some((v) => !!v));
+      return [{ kind: "row", no: b.lettered ? (LETTERS[i] ?? "") : "", before: ls[0].x?.excavatorUnitCode ?? "", label: name, after: b.code, cells: cells(counted(b, ls)) }, ...notes];
+    });
+}
+
+/** Các dòng của một khối (không kể dòng tiêu đề nhóm). */
+function blockRows(b: Block, lines: CrossLine[], cells: Cells): CrossRow[] {
+  return [
+    ...(b.units ? unitRows(b.units, counted(b, lines), cells) : []),
+    ...(b.items ?? []).map(([code, label]): CrossRow => ({ kind: "row", no: "", before: "", label, after: code, cells: cells(lines.filter((l) => x5(l) === codeNorm(code))) })),
+    ...(b.machines ? machineRows(b, lines, cells) : []),
+    ...(b.end ?? []).map(([label, code, pick]): CrossRow => ({ kind: "note", no: "*", before: "", label, after: code, cells: cells(lines.filter(pick)) })),
+  ];
+}
+
+const head = (kind: CrossRow["kind"], no: string, label: string, after: string, cells: (number | null)[]): CrossRow => ({ kind, no, before: "", label, after, cells });
+const of = (b: Block, lines: CrossLine[]) => lines.filter((l) => b.codes.includes(x5(l)));
+/** Chuyến có mã 5a không thuộc khối nào (chưa gán CLH 5a) — không được mất. */
+function unknownRows(no: string, known: Block[], lines: CrossLine[], cells: Cells): { rows: CrossRow[]; lines: CrossLine[] } {
+  const codes = new Set(known.flatMap((b) => b.codes));
+  const rest = lines.filter((l) => !codes.has(x5(l)));
+  if (!rest.length) return { rows: [], lines: [] };
+  const b: Block = { no: "", label: "", code: "", codes: [], machines: true };
+  return { rows: [head("section", no, "Chưa gán CLH (5a) của chủng loại hàng", "", cells(rest)), ...machineRows(b, rest, cells)], lines: rest };
+}
+
+function rows5(lines: CrossLine[], cells: Cells): CrossRow[] {
+  const total: CrossLine[] = [];
+  const body = BLOCKS5.flatMap((sec) => {
+    const secLines = sec.blocks.flatMap((b) => counted(b, of(b, lines)));
+    total.push(...secLines);
+    return [
+      head("section", sec.no, sec.label, "", cells(secLines)),
+      ...sec.blocks.flatMap((b) => [head("group", b.no, b.label, "", cells(counted(b, of(b, lines)))), ...blockRows(b, of(b, lines), cells)]),
+    ];
+  });
+  const other = unknownRows("C", BLOCKS5.flatMap((s) => s.blocks), lines, cells);
+  total.push(...other.lines);
+  return [head("total", "", "Tổng Cộng", "", cells(total)), ...body, ...other.rows];
+}
+
+function rows6(lines: CrossLine[], cells: Cells): CrossRow[] {
+  const one = of(THAN_NK, lines);
+  const two = BLOCKS6.flatMap((b) => of(b, lines));
+  const other = unknownRows("III", [THAN_NK, ...BLOCKS6], lines, cells);
+  return [
+    head("total", "", "Tổng than", "", cells([...one, ...two, ...other.lines])),
+    head("section", "I", "Than Nguyên Khai Sản Xuất", "", cells(one)),
+    ...blockRows(THAN_NK, one, cells),
+    head("section", "II", "Chuyển tải công nghệ", "", cells(two)),
+    // nhóm liệt kê máy xúc / dòng con thì mã hàng ghi ở dòng con; nhóm một dòng ghi ngay ở dòng nhóm
+    ...BLOCKS6.flatMap((b) => [head("group", b.no, b.label, b.machines ? "" : b.code, cells(of(b, lines))), ...blockRows(b, of(b, lines), cells)]),
+    ...other.rows,
+  ];
+}
 
 // ---------------------------------------------------------------- cột
 
-/** "CAT777E_C_Roda" → ["CAT777E", "Loại C (Roda)"] như tiêu đề 2 tầng của Excel; khoá lạ thì giữ nguyên ở tầng trên. */
-export function vehicleHead(key: string): [string, string] {
-  const roda = /_Roda$/.test(key);
-  const m = /^(.*)_([^_]+)$/.exec(roda ? key.slice(0, -5) : key);
-  return m ? [m[1], `Loại ${m[2]}${roda ? " (Roda)" : ""}`] : [key, ""];
-}
+/** "PXVT1" → "VT1" như Excel. */
+export const pxvtName = (unit: string) => (unit ? unit.replace(/^PX(?=VT)/i, "") : "Chưa gán PXVT");
 
 const col = (h1: string, h2: string, h3: string, pick: (l: CrossLine) => boolean, measure: string, scale: number): CrossColumn => ({ h1, h2, h3, pick, measure, scale });
+const sorted = (values: string[]) => [...new Set(values)].sort((a, b) => (!a ? 1 : 0) - (!b ? 1 : 0) || natural(a, b));
 
+/** Mỗi PXVT: các chủng loại xe có số rồi "TỔNG VTx"; nhiều PXVT thì thêm "TỔNG CỘNG CTY". */
 function vehicleColumns(volLabel: string, vol: string, tkm: string) {
   return (_cols: { cls: string; col: string }[], lines: CrossLine[]): CrossColumn[] => {
     const block = (h1: string, h2: string, pick: (l: CrossLine) => boolean) => [
       col(h1, h2, "Chuyến", pick, "tripCount", 0),
-      col(h1, h2, volLabel, pick, vol, 1),
+      col(h1, h2, volLabel, pick, vol, 0),
       col(h1, h2, "Tkm", pick, tkm, 0),
     ];
-    const keys = [...new Set(lines.map((l) => l.col))].sort((a, b) => (!a ? 1 : 0) - (!b ? 1 : 0) || natural(a, b));
+    const unit = (l: CrossLine) => l.x?.vehicleUnitCode ?? "";
+    const units = sorted(lines.map(unit));
     return [
-      ...block("Tổng cộng", "", () => true),
-      ...keys.flatMap((k) => {
-        const [h1, h2] = k ? vehicleHead(k) : [blankLabel("vehicleType"), ""];
-        return block(h1, h2, (l) => l.col === k);
-      }),
+      ...units.flatMap((u) => [
+        ...sorted(lines.filter((l) => unit(l) === u).map((l) => l.col)).flatMap((k) =>
+          block(k || blankLabel("vehicleType"), pxvtName(u), (l) => unit(l) === u && l.col === k)),
+        ...block(`TỔNG ${pxvtName(u)}`, pxvtName(u), (l) => unit(l) === u),
+      ]),
+      ...(units.length > 1 ? block("TỔNG CỘNG CTY", "", () => true) : []),
     ];
   };
 }
@@ -175,38 +228,17 @@ export function pxvt56Spec(coal: boolean, survey: boolean): CrossSpec {
     rowLabel: "Máy xúc",
     rowDim: "excavator",
     colDim: "vehicleTypeRankGroupRodaKey",
-    extraDims: ["clh5a", "clh4a", "cargoTtlCode", "excavatorUnitCode"],
+    extraDims: ["clh5a", "clh4a", "cargoTypeCode", "excavatorUnitCode", "vehicleUnitCode"],
     measures: ["tripCount", vol, tkm],
     fixedFilters: { class: [coal ? "Than" : "Đất"] },
     unitDim: "vehicleUnitCode",
     unitLabel: "PXVT",
-    totalFirst: true,
-    totalLabel: coal ? "Tổng than" : "Tổng Cộng",
-    hideEmptyNotes: true,
-    sectionOf: (l) => (coal ? group6Of(l)?.sec ?? SEC6.other : group5Of(l)?.sec ?? SEC5.other),
-    groupOf: (l) => (coal ? group6Of(l)?.key ?? G6.other : group5Of(l)?.key ?? G5.other),
-    rowOf: coal
-      ? (l) => {
-          const g = group6Of(l);
-          const items = g ? ITEMS6[g.key] : undefined;
-          if (!items) return undefined;
-          const i = items.findIndex(([c]) => codeNorm(c) === x5(l));
-          return i < 0 ? undefined : sortKey(i + 1, "", items[i][1]);
-        }
-      : undefined,
-    notes: coal
-      ? { [`group:${G6_HIDDEN}`]: qltbNotes() }
-      : Object.fromEntries([G5.spnt, G5.cbsx, G5.cn, G5.pa, G5.pcmb, G5.kpmb, G5.xitNk, G5.xitSpnt].map((k) => [`group:${k}`, qltbNotes()])),
-    rowNotes: coal ? undefined : ROW_NOTES5,
-    hideGroupRow: coal ? (k) => k === G6_HIDDEN : undefined,
-    groupRowOnly: coal ? (k) => ROW_ONLY6.has(k) : undefined,
+    sideColumns: ["QLTB", "Mã hàng"],
+    buildRows: coal ? rows6 : rows5,
     columns: vehicleColumns(coal ? "Tấn" : "m3", vol, tkm),
     footnote: coal
-      ? "Nhóm dòng theo cột 5a của chuyến (CLH mẫu 5a của chủng loại hàng); các dòng a, b, c… = cộng theo đơn vị xúc của máy (CTKT1, CTKT2, CTKT3, CKCĐ, STTT). " +
-        "Cột xe = chủng loại xe + nhóm hạng xe, chuyến chở Roda tách cột riêng (đuôi _Roda). Chỉ hiện nhóm / dòng có số liệu."
-      : "Nhóm dòng theo cột 5a của chuyến (CLH mẫu 5a của chủng loại hàng); các dòng a, b, c… = cộng theo đơn vị xúc của máy (CTKT1, CTKT2, CTKT3, CKCĐ, STTT); " +
-        "dưới từng máy xúc là các dòng \"Trong đó\" (bùn trộn / bùn chặn theo mã TTL, bùn ướt, đất đổ bồi trộn bùn, đá bunke theo cột 4a) — dòng không có số bị ẩn. " +
-        "Cột xe = chủng loại xe + nhóm hạng xe, chuyến chở Roda tách cột riêng (đuôi _Roda). Chỉ hiện nhóm / dòng có số liệu.",
+      ? "Dòng theo cột 5a của chuyến (CLH mẫu 5a của chủng loại hàng); các dòng a, b, c… cộng theo đơn vị xúc của máy. Cột theo từng PXVT: chủng loại xe + nhóm hạng (chở Roda tách cột _Roda). Máy xúc không có số không liệt kê."
+      : "Dòng theo cột 5a của chuyến (CLH mẫu 5a của chủng loại hàng); các dòng a, b, c… cộng theo đơn vị xúc của máy. Chuyến bùn trộn / bùn chặn ghi thêm dòng \"Trong đó\", không cộng lặp vào Đất CBSX, Đất CN. Cột theo từng PXVT: chủng loại xe + nhóm hạng (chở Roda tách cột _Roda). Máy xúc không có số không liệt kê.",
     signers: coal ? ["Lập Biểu", "Quản Đốc"] : ["Người lập biểu", "Phòng KTVT"],
   };
 }

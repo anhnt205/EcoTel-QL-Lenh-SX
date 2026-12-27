@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildCross, crossDims, headerRows, toLines } from "../src/modules/report/stat/crossForm";
 import { KT_SPECS } from "../src/modules/report/stat/ktForms";
-import { codeNorm, vehicleHead } from "../src/modules/report/stat/pxvt56";
+import { codeNorm, pxvtName } from "../src/modules/report/stat/pxvt56";
 
 const shape = (rows: { kind: string; no: string; label: string }[]) => rows.map((r) => `${r.kind}|${r.no}|${r.label}`);
 
@@ -15,7 +15,8 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
       const s = KT_SPECS[id];
       expect(s.unitDim).toBe("vehicleUnitCode");
       expect(s.colDim).toBe("vehicleTypeRankGroupRodaKey");
-      expect(crossDims(s)).toEqual(["excavator", "vehicleTypeRankGroupRodaKey", "clh5a", "clh4a", "cargoTtlCode", "excavatorUnitCode"]);
+      expect(crossDims(s)).toEqual(["excavator", "vehicleTypeRankGroupRodaKey", "clh5a", "clh4a", "cargoTypeCode", "excavatorUnitCode", "vehicleUnitCode"]);
+      expect(s.sideColumns).toEqual(["QLTB", "Mã hàng"]);
     }
     expect(KT_SPECS["5A"].fixedFilters).toEqual({ class: ["Đất"] });
     expect(KT_SPECS["6A"].fixedFilters).toEqual({ class: ["Than"] });
@@ -24,99 +25,91 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
     expect(KT_SPECS["5A"].formCode).toBe("Mẫu 5A");
   });
 
-  it("tiêu đề xe 2 tầng như Excel: CAT777E › Loại C, Roda riêng", () => {
-    expect(vehicleHead("CAT777E_C")).toEqual(["CAT777E", "Loại C"]);
-    expect(vehicleHead("HD785-7_C_Roda")).toEqual(["HD785-7", "Loại C (Roda)"]);
-    expect(codeNorm("SPNT.BC")).toBe(codeNorm("spnt bc"));
+  it("tên PXVT và khoá so mã như Excel", () => {
+    expect([pxvtName("PXVT1"), codeNorm("SPNT.BC")]).toEqual(["VT1", "spntbc"]);
   });
 
-  // keys: excavator, xe_khoá, clh5a, clh4a, cargoTtlCode, excavatorUnitCode — values: tripCount, totalM3, totalTkm
+  // keys: excavator, xe_khoá, clh5a, clh4a, cargoTypeCode, excavatorUnitCode, vehicleUnitCode — values: tripCount, totalM3, totalTkm
   const raw = [
-    { keys: ["P9.", "CAT777E_C", "SPNT", "Dat HSB", "", "CTKT1"], values: [10, 300, 900] },
-    { keys: ["P9.", "CAT777E_C", "DatSX", "Dat HSB", "", "CTKT1"], values: [20, 600, 1800] },
-    { keys: ["P9.", "CAT777E_C_Roda", "DatSX", "Bun SX", "buntron", "CTKT1"], values: [2, 40, 100] },
-    { keys: ["P9.", "CAT777E_C", "DatSX", "Bun SX", "B.chan", "CTKT1"], values: [1, 10, 20] },
-    { keys: ["HT7.", "HD785-7_B", "DatSX", "D.uot", "Dat uot", "CKCĐ"], values: [3, 90, 270] },
-    { keys: ["HT7.", "HD785-7_B", "DatCN", "Dat.dbtb", "", "CKCĐ"], values: [4, 120, 360] },
-    { keys: ["HT7.", "HD785-7_B", "xitSPNT", "daxit", "", "CKCĐ"], values: [5, 150, 450] },
-    { keys: ["HT7.", "HD785-7_B", "", "Dat HSB", "", "CKCĐ"], values: [1, 5, 5] }, // chưa gán 5a: không được mất
+    { keys: ["P9.", "CAT777E_C", "SPNT", "Dat HSB", "", "CTKT1", "PXVT1"], values: [10, 300, 900] },
+    { keys: ["P9.", "CAT777E_C", "DatSX", "Dat HSB", "DBTron", "CTKT1", "PXVT1"], values: [20, 600, 1800] },
+    // cùng chuyến bùn trộn ghi 2 dòng: đất trộn (tính) và bùn (chỉ ở "Trong đó")
+    { keys: ["P9.", "CAT777E_C_Roda", "DatSX", "Bun SX", "B.TRON", "CTKT1", "PXVT1"], values: [2, 40, 100] },
+    { keys: ["HT7.", "HD785-7_B", "DatSX", "D.uot", "D.UOT", "CKCĐ", "PXVT4"], values: [3, 90, 270] },
+    { keys: ["HT7.", "HD785-7_B", "DatCN", "Dat.dbtb", "", "CKCĐ", "PXVT4"], values: [4, 120, 360] },
+    { keys: ["HT7.", "HD785-7_B", "xitSPNT", "daxit", "", "CKCĐ", "PXVT4"], values: [5, 150, 450] },
+    { keys: ["HT7.", "HD785-7_B", "", "Dat HSB", "", "CKCĐ", "PXVT4"], values: [1, 5, 5] }, // chưa gán 5a: không được mất
   ];
   const spec = KT_SPECS["5A"];
   const t = buildCross(spec, toLines(spec, raw).lines);
+  const at = (h1: string, h3: string) => t.columns.findIndex((c) => c.h1 === h1 && c.h3 === h3);
+  const row = (label: string, after?: string) => t.rows.find((r) => r.label === label && (after === undefined || r.after === after))!;
 
-  it("cột: Tổng cộng rồi từng xe (Roda sau bản thường), mỗi khối Chuyến / m3 / Tkm", () => {
+  it("cột theo từng PXVT: chủng loại xe rồi TỔNG VTx, cuối là TỔNG CỘNG CTY", () => {
     const hr = headerRows(t.columns);
-    expect(hr[0].map((c) => c.text)).toEqual(["Tổng cộng", "CAT777E", "HD785-7"]);
-    expect(hr[1].map((c) => c.text)).toEqual(expect.arrayContaining(["Loại C", "Loại C (Roda)", "Loại B"]));
-    expect(t.columns.slice(0, 3).map((c) => c.h3)).toEqual(["Chuyến", "m3", "Tkm"]);
+    expect(hr[0].map((c) => c.text)).toEqual(["CAT777E_C", "CAT777E_C_Roda", "TỔNG VT1", "HD785-7_B", "TỔNG VT4", "TỔNG CỘNG CTY"]);
+    expect(t.columns.slice(0, 3).map((c) => [c.h2, c.h3])).toEqual([["VT1", "Chuyến"], ["VT1", "m3"], ["VT1", "Tkm"]]);
   });
 
-  it("dòng: Tổng Cộng, mục A / B, nhóm theo 5a, dòng a-e theo đơn vị xúc, máy xúc, Trong đó từng máy; số không mất", () => {
-    expect(shape(t.rows)).toEqual([
+  it("một PXVT thì không có TỔNG CỘNG CTY", () => {
+    const one = buildCross(spec, toLines(spec, raw.slice(0, 3)).lines);
+    expect([...new Set(one.columns.map((c) => c.h1))]).toEqual(["CAT777E_C", "CAT777E_C_Roda", "TỔNG VT1"]);
+  });
+
+  it("dòng cố định theo mẫu; bùn trộn không cộng lặp; số chưa gán 5a không mất", () => {
+    expect(shape(t.rows.filter((r) => r.kind === "total" || r.kind === "section" || r.kind === "group"))).toEqual([
       "total||Tổng Cộng",
       "section|A|Vận chuyển đất",
-      "group|1|ĐĐLT từ vỉa",
-      "note|a|CTKT1",
-      "row||P9.",
-      "group|2|Đất CBSX",
-      "note|a|CTKT1",
-      "note|d|CKCĐ",
-      "row||HT7.",
-      "note||Trong đó: Bùn ướt",
-      "row||P9.",
-      "note||Trong đó: Bùn trộn",
-      "note||Trong đó: Bùn chặn",
-      "group|3|Đất CN",
-      "note|d|CKCĐ",
-      "row||HT7.",
-      "note||Trong đó đất đổ bồi trộn bùn",
+      "group|1|ĐĐLT từ vỉa", "group|2|Đất CBSX", "group|3|Đất CN", "group|4|Đất PA", "group|5|Đất PCMB", "group|6|Đất KPMB",
       "section|B|Vận chuyển đá xít",
-      "group|2|Đá loại từ SPNT",
-      "note|d|CKCĐ",
-      "row||HT7.",
+      "group|1|Đá loại từ NK", "group|2|Đá loại từ SPNT",
       "section|C|Chưa gán CLH (5a) của chủng loại hàng",
-      "group||Đất đá khác",
-      "row||HT7.",
     ]);
-    // Tổng = mọi chuyến kể cả chuyến chưa gán 5a: chuyến 46, m3 1315
-    expect(t.rows[0].cells.slice(0, 3)).toEqual([46, 1315, 3905]);
-    const bunTron = t.rows.find((r) => r.label === "Trong đó: Bùn trộn")!;
-    // Roda tách cột: CAT777E_C_Roda
-    const idx = t.columns.findIndex((c) => c.h2 === "Loại C (Roda)" && c.h3 === "m3");
-    expect(bunTron.cells[idx]).toBe(40);
+    // 10 + 20 (đất trộn) + 3 + 4 + 5 + 1 = 43; 2 chuyến dòng bùn trộn không cộng
+    expect(t.rows[0].cells[at("TỔNG CỘNG CTY", "Chuyến")]).toBe(43);
+    expect(row("Đất CBSX").cells[at("TỔNG VT1", "m3")]).toBe(600);
+    const note = row("Trong đó: Bùn trộn");
+    expect([note.no, note.before, note.after, note.cells[at("CAT777E_C_Roda", "m3")]]).toEqual(["*", "P9.", "B.TRON", 40]);
+    expect(row("Kiểm tra tổng Bùn trộn").cells[at("TỔNG VT1", "Chuyến")]).toBe(2);
+    // dòng máy: QLTB | máy xúc | mã hàng
+    const machine = row("P9.", "DatSX");
+    expect([machine.before, machine.cells[at("TỔNG VT1", "Chuyến")]]).toEqual(["CTKT1", 20]);
+    // Bùn ướt theo mã chủng loại hàng B.Duot như Excel, không theo cột 4a
+    expect(t.rows.some((r) => r.label === "Trong đó: Bùn ướt")).toBe(false);
+    expect(row("Trong đó đất đổ bồi trộn bùn").cells[at("TỔNG VT4", "Chuyến")]).toBe(4);
   });
 
-  it("6A: mục I (không in dòng nhóm), II chuyển tải công nghệ; cám theo từng mã; nhóm một dòng không liệt kê máy xúc", () => {
+  it("6A: mục I (dòng a-d + máy), II đủ 10 nhóm như mẫu; cám từng mã; NKCN đánh a, b…", () => {
     const s = KT_SPECS["6A-TD"];
     // keys như trên — values: tripCount, surveyTon, surveyTkm
     const r6 = [
-      { keys: ["P20.", "CAT777E_C", "ThanNK", "ThanSX", "", "CTKT3"], values: [5, 150, 400] },
-      { keys: ["P12.", "HD785-7_C", "NKCN", "ThanCN", "", "CTKT3"], values: [2, 80, 200] },
-      { keys: ["P12.", "HD785-7_C", "cam7_8", "ThanCN", "", "CTKT3"], values: [4, 160, 90] },
-      { keys: ["P12.", "HD785-7_C", "cam3_4", "ThanCN", "", "CTKT3"], values: [1, 40, 20] },
-      { keys: ["P12.", "HD785-7_C", "NKST", "ThanCN", "", "CTKT3"], values: [1, 30, 50] },
-      { keys: ["DS1.", "HD785-7_C", "SPNT.BC", "ThanCN", "", "STTT"], values: [3, 90, 100] },
-      { keys: ["DS1.", "HD785-7_C", "BSNK", "ThanCN", "", "STTT"], values: [1, 20, 30] },
+      { keys: ["P20.", "CAT777E_C", "ThanNK", "ThanSX", "", "CTKT3", "PXVT1"], values: [5, 150, 400] },
+      { keys: ["P12.", "HD785-7_C", "NKCN", "ThanCN", "", "CTKT3", "PXVT1"], values: [2, 80, 200] },
+      { keys: ["P12.", "HD785-7_C", "cam7_8", "ThanCN", "", "CTKT3", "PXVT1"], values: [4, 160, 90] },
+      { keys: ["P12.", "HD785-7_C", "cam3_4", "ThanCN", "", "CTKT3", "PXVT1"], values: [1, 40, 20] },
+      { keys: ["P12.", "HD785-7_C", "NKST", "ThanCN", "", "CTKT3", "PXVT1"], values: [1, 30, 50] },
+      { keys: ["DS1.", "HD785-7_C", "SPNT.BC", "ThanCN", "", "STTT", "PXVT1"], values: [3, 90, 100] },
+      { keys: ["DS1.", "HD785-7_C", "BSNK", "ThanCN", "", "STTT", "PXVT1"], values: [1, 20, 30] },
     ];
     const t6 = buildCross(s, toLines(s, r6).lines);
-    expect(shape(t6.rows)).toEqual([
+    expect(shape(t6.rows.filter((r) => r.kind !== "row"))).toEqual([
       "total||Tổng than",
       "section|I|Than Nguyên Khai Sản Xuất",
-      "note|c|CTKT3",
-      "row||P20.",
       "section|II|Chuyển tải công nghệ",
       "group|1|Than Nguyên Khai Công Nghệ",
-      "row||P12.",
       "group|2|Cám sạch chuyển tải công nghệ",
-      "row||Cám 3+4a",
-      "row||Cám 7+Cám 8",
       "group|3|Nguyên khai sơ tuyển",
       "group|4|Bã sàng",
-      "row||Bã sàng NK",
+      "group|5|Cục don",
       "group|6|ĐĐLT Bãi chứa",
-      "row||DS1.",
+      "group|7|NK CB cục nhặt tay",
+      "group|8|Cục xô",
+      "group|9|Đất đá lẫn than xúc dọn sơ tuyển",
+      "group|10|Bùn 3b",
     ]);
-    expect(t6.rows[0].cells.slice(0, 3)).toEqual([17, 570, 890]);
-    expect(t6.columns.slice(0, 3).map((c) => c.h3)).toEqual(["Chuyến", "Tấn", "Tkm"]);
+    expect(shape(t6.rows.slice(2, 7))).toEqual(["row|a|CTKT1", "row|b|CTKT2", "row|c|CTKT3", "row|d|CKCĐ", "row||P20."]);
+    expect(t6.rows.find((r) => r.after === "NKCN")!.no).toBe("a");
+    expect(t6.rows.find((r) => r.label === "Cám 7+Cám 8")!.cells.slice(-3)).toEqual([4, 160, 90]);
+    expect(t6.rows[0].cells.slice(-3)).toEqual([17, 570, 890]);
   });
 });
