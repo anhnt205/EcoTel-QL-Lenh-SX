@@ -3,7 +3,10 @@
 //  - Mạng đường/chu trình lấy từ layout.json (perspModel.ts), mô phỏng ở perspSim.ts; không dùng kinh/vĩ độ — cảnh 3D GIS (demo v2) là chế độ riêng.
 //  - Bấm máy xúc: highlight toàn bộ xe phục vụ nó + tuyến tới điểm đổ + hàng chờ; bấm xe: highlight máy xúc phụ trách + tuyến. Số liệu tải/trạng thái đều là mô phỏng.
 import { Box, Typography } from '@mui/material';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useTwinBoard, useTwinThongke } from '../../useTwin';
+import { bindIdentities, buildInfoRows, InfoInput, titleOf } from './perspIdentity';
+import type { TkVehicleData, TwinDevice } from '../../twinTypes';
 import { layoutLabels, LabelCand } from '../demoLabels';
 import { BG_URL, depthScale, DEPOT, DUMP, IMG_H, IMG_W, PEDGES, pnodeById, TIER_COLOR, TIER_NAME } from './perspModel';
 import { advanceSim, BAY_POS, createPerspSim, DUMP_BAYS, EXC_OFFSET, PExc, PSim, PTruck, recallToDepot, resumeShift, serviceOrder, STATE_COLOR, STATE_LABEL, TruckState } from './perspSim';
@@ -48,7 +51,7 @@ const FILTERS0: Filters = {
     routes: false,
     labels: true,
 };
-type Sel = { kind: 'excavator' | 'truck'; id: string } | null;
+type Sel = { kind: Kind; id: string } | null;
 
 interface Ent {
     key: string;
@@ -80,6 +83,15 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
     const tip = useRef<HTMLDivElement | null>(null);
     const [sim] = useState<PSim>(() => WARM(createPerspSim()));
     const [sel, setSel] = useState<Sel>(null);
+    // số liệu thật của Điều phối + Thống kê (cùng nguồn màn "Thiết bị thật"); lỗi / chưa kết nối → thẻ vẫn hiện bằng mã mô phỏng
+    const board = useTwinBoard(true);
+    const tkq = useTwinThongke(true);
+    const ident = useMemo(
+        () => bindIdentities({ truck: sim.trucks.map((t) => t.id), excavator: sim.excs.map((e) => e.id), drill: ['DR-01'], dozer: ['BD-01'] }, board.data?.devices ?? []),
+        [sim, board.data],
+    );
+    const identRef = useRef(ident);
+    identRef.current = ident;
     const [filters, setFilters] = useState<Filters>(FILTERS0);
     const [speedIdx, setSpeedIdx] = useState(0);
     const [paused, setPaused] = useState(false);
@@ -250,8 +262,8 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
                 push('truck', t.id, t.x, t.y, t.face, tier, STATE_COLOR[t.state], hl, hl || spriteIds.has(t.id) ? undefined : { hx: t.hx, hy: t.hy });
             });
             // máy khoan: hiện có 1 (DR-01); từ máy thứ MAX_SPRITE_DRILLS+1 trở đi vẽ mũi tên cam
-            ['DR-01'].forEach((id, i) => push('drill', id, sim.drill.x, sim.drill.y, -1, 'L1', '#94a3b8', null, i >= MAX_SPRITE_DRILLS ? { hx: -1, hy: 0 } : undefined));
-            push('dozer', 'BD-01', sim.dozer.x, sim.dozer.y, sim.dozer.face, 'L1', '#94a3b8', null);
+            ['DR-01'].forEach((id, i) => push('drill', id, sim.drill.x, sim.drill.y, -1, 'L1', '#94a3b8', sl?.kind === 'drill' && sl.id === id ? 'sel' : null, i >= MAX_SPRITE_DRILLS ? { hx: -1, hy: 0 } : undefined));
+            push('dozer', 'BD-01', sim.dozer.x, sim.dozer.y, sim.dozer.face, 'L1', '#94a3b8', sl?.kind === 'dozer' ? 'sel' : null);
             return out.sort((a, b) => a.y - b.y);
         };
 
@@ -402,7 +414,7 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
                     const isSel = e.hl === 'sel';
                     const show = isSel || e.hl === 'rel' || e.kind === 'excavator' || (zoomed && e.kind === 'truck' && !e.arrow) || !!e.arrow || (e.kind !== 'truck' && zoomed) || L.hover === e.key;
                     if (!show) return;
-                    const text = e.kind === 'drill' || e.kind === 'dozer' ? e.id : e.id.replace('TRK-', 'T');
+                    const text = titleOf(identRef.current, e.id);
                     const w = ctx.measureText(text).width + 8;
                     cands.push({ key: e.key, x: e.sx, y: e.sy - (e.arrow ? 21 : e.hPx * 0.92), w, h: 15, prio: isSel ? 10 : L.hover === e.key ? 9 : e.hl === 'rel' ? 6 : e.kind === 'excavator' ? 5 : e.arrow ? 3 : 1, text, color: e.color });
                 });
@@ -521,13 +533,13 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
         const tipText = (h: Ent): string => {
             if (h.kind === 'truck') {
                 const t = sim.trucks.find((q) => q.id === h.id);
-                return t ? `${t.id} · ${STATE_LABEL[t.state]}\nMáy xúc: ${t.excId ?? '— (đỗ kho)'}` : h.id;
+                return t ? `${titleOf(identRef.current, t.id)} · ${STATE_LABEL[t.state]}\nMáy xúc: ${t.excId ? titleOf(identRef.current, t.excId) : '— (đỗ kho)'}` : h.id;
             }
             if (h.kind === 'excavator') {
                 const x = sim.excs.find((q) => q.id === h.id);
-                return x ? `${x.id} · Máy xúc · ${x.tier}\n${x.truckId ? `Đang nạp ${x.truckId} (${Math.round(x.progress * 100)}%)` : 'Rảnh'} · ${serviceOrder(sim, x.id).filter((t) => t.state !== 'LOADING').length} xe chờ` : h.id;
+                return x ? `${titleOf(identRef.current, x.id)} · Máy xúc · ${x.tier}\n${x.truckId ? `Đang nạp ${titleOf(identRef.current, x.truckId)} (${Math.round(x.progress * 100)}%)` : 'Rảnh'} · ${serviceOrder(sim, x.id).filter((t) => t.state !== 'LOADING').length} xe chờ` : h.id;
             }
-            return `${h.id} · ${KIND_LABEL[h.kind]}`;
+            return `${titleOf(identRef.current, h.id)} · ${KIND_LABEL[h.kind]}`;
         };
         const onUp = (e: PointerEvent) => {
             const p = pos(e);
@@ -536,7 +548,7 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
             if (pts.size < 2) pinch0 = null;
             if (wasSingle && dragMoved < 5) {
                 const h = hit(p.x, p.y);
-                if (h && (h.kind === 'excavator' || h.kind === 'truck')) setSel({ kind: h.kind, id: h.id });
+                if (h) setSel({ kind: h.kind, id: h.id });
                 else if (!h) setSel(null);
             }
         };
@@ -593,7 +605,7 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
     const pick = useCallback((s: Sel) => {
         setSel(s);
         if (!s) return;
-        const p = s.kind === 'excavator' ? sim.excs.find((e) => e.id === s.id) : sim.trucks.find((t) => t.id === s.id);
+        const p = s.kind === 'excavator' ? sim.excs.find((e) => e.id === s.id) : s.kind === 'truck' ? sim.trucks.find((t) => t.id === s.id) : s.kind === 'drill' ? sim.drill : sim.dozer;
         if (p) api.current?.focus(p.x, p.y);
     }, [sim]);
     const toggle = <K extends 'tiers' | 'types' | 'groups'>(k: K, sub: string) => setFilters((f) => ({ ...f, [k]: { ...(f[k] as Record<string, boolean>), [sub]: !(f[k] as Record<string, boolean>)[sub] } }));
@@ -601,8 +613,6 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
     const chip = (on: boolean, color = '#22d3ee') => ({ cursor: 'pointer', border: `1px solid ${on ? color : 'rgba(255,255,255,.18)'}`, background: on ? 'rgba(15,17,20,.9)' : 'rgba(15,17,20,.5)', color: on ? '#f8fafc' : 'rgba(226,232,240,.5)', borderRadius: '10px', padding: '0 8px', fontFamily: MONO, fontSize: 10.5, lineHeight: '19px', boxShadow: on ? `inset 0 -2px 0 ${color}` : 'none' });
     const btn = (on = false) => ({ cursor: 'pointer', border: `1px solid ${on ? '#38bdf8' : 'rgba(255,255,255,.2)'}`, background: on ? 'rgba(14,165,233,.4)' : 'rgba(15,17,20,.78)', color: '#f1f5f9', borderRadius: '6px', padding: '2px 9px', fontFamily: MONO, fontSize: 11, lineHeight: '20px', backdropFilter: 'blur(4px)' });
 
-    const selExc = sel?.kind === 'excavator' ? sim.excs.find((e) => e.id === sel.id) : sel?.kind === 'truck' ? sim.excs.find((e) => e.id === sim.trucks.find((t) => t.id === sel.id)?.excId) : undefined;
-    const selTruck = sel?.kind === 'truck' ? sim.trucks.find((t) => t.id === sel.id) : undefined;
     const counts = sim.trucks.reduce((a, t) => ((a[groupOf(t.state)] += 1), a), { move: 0, wait: 0, work: 0, park: 0 } as Record<StateGroup, number>);
 
     return (
@@ -667,7 +677,7 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
                                     return (
                                         <Box key={e.id} onClick={() => pick(on ? null : { kind: 'excavator', id: e.id })} sx={{ display: 'flex', alignItems: 'center', gap: 0.7, px: 1, py: '3px', cursor: 'pointer', bgcolor: on ? 'rgba(34,211,238,.22)' : 'transparent', '&:hover': { bgcolor: 'rgba(255,255,255,.1)' } }}>
                                             <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: e.truckId ? '#4ade80' : '#94a3b8', flex: '0 0 auto' }} />
-                                            <Typography sx={{ fontFamily: MONO, fontSize: 10.5, color: '#f1f5f9', flex: 1 }}>{e.id}</Typography>
+                                            <Typography sx={{ fontFamily: MONO, fontSize: 10.5, color: "#f1f5f9", flex: 1 }}>{titleOf(ident, e.id)}</Typography>
                                             <Typography sx={{ fontFamily: MONO, fontSize: 10, color: 'rgba(226,232,240,.65)' }}>{e.truckId ? `nạp ${Math.round(e.progress * 100)}%` : q ? `${q} xe` : 'rảnh'}</Typography>
                                         </Box>
                                     );
@@ -676,13 +686,13 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
                         ))}
                     </Box>
                 )}
-                {(selExc || selTruck) && (
+                {sel && (
                     <Box sx={{ pointerEvents: 'auto', width: 250, maxHeight: '48%', overflowY: 'auto', p: 1, borderRadius: 1.2, bgcolor: 'rgba(6,16,28,.92)', border: '1px solid rgba(125,211,252,.45)', backdropFilter: 'blur(4px)', fontFamily: MONO, fontSize: 11, color: '#e2e8f0', lineHeight: 1.45 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7 }}>
-                            <Typography sx={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 700, color: '#f8fafc', flex: 1 }}>{selTruck ? selTruck.id : selExc!.id}</Typography>
+                            <Typography sx={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 700, color: '#f8fafc', flex: 1 }}>{titleOf(ident, sel.id)}</Typography>
                             <Box component="button" type="button" onClick={() => setSel(null)} sx={{ ...btn(), padding: '0 7px' }} aria-label="Bỏ chọn">✕</Box>
                         </Box>
-                        {selTruck ? <TruckInfo sim={sim} t={selTruck} onPick={pick} /> : <ExcInfo sim={sim} e={selExc!} onPick={pick} />}
+                        <InfoCard sim={sim} sel={sel} ident={ident} tk={tkq.data} onPick={pick} />
                     </Box>
                 )}
             </Box>
@@ -697,45 +707,42 @@ export default function TwinPerspective({ bottomInset = 0, topInset = 0 }: Props
     );
 }
 
-function TruckInfo({ sim, t, onPick }: { sim: PSim; t: PTruck; onPick: (s: Sel) => void }) {
-    const ex = sim.excs.find((e) => e.id === t.excId);
-    const q = ex ? serviceOrder(sim, ex.id) : [];
-    const pos = q.findIndex((x) => x.id === t.id);
+/** Thẻ thông tin thiết bị: số liệu thật (Điều phối + Thống kê) theo loại máy; chỉ những dòng có ý nghĩa với loại đó. */
+function InfoCard({ sim, sel, ident, tk, onPick }: { sim: PSim; sel: NonNullable<Sel>; ident: Map<string, TwinDevice>; tk: TkVehicleData | undefined; onPick: (s: Sel) => void }) {
+    const nm = (id: string) => titleOf(ident, id);
+    const base: InfoInput = { kind: sel.kind, id: sel.id, dev: ident.get(sel.id), tk };
+    if (sel.kind === 'truck') {
+        const t = sim.trucks.find((q) => q.id === sel.id);
+        const ex = t ? sim.excs.find((e) => e.id === t.excId) : undefined;
+        const q = ex ? serviceOrder(sim, ex.id) : [];
+        const pos = t ? q.findIndex((x) => x.id === t.id) : -1;
+        if (t) {
+            base.now = { label: STATE_LABEL[t.state], color: STATE_COLOR[t.state] };
+            base.exc = ex ? { id: ex.id, title: nm(ex.id) } : undefined;
+            if (pos >= 0 && t.state === 'QUEUED_LOAD') base.queuePos = pos + (q[0]?.state === 'LOADING' ? 0 : 1);
+        }
+    } else if (sel.kind === 'excavator') {
+        const e = sim.excs.find((x) => x.id === sel.id);
+        const own = sim.trucks.filter((t) => t.excId === sel.id);
+        const loading = own.find((t) => t.state === 'LOADING');
+        base.loading = loading ? { id: loading.id, title: nm(loading.id) } : undefined;
+        base.waiting = serviceOrder(sim, sel.id).filter((t) => t.state !== 'LOADING').map((t) => nm(t.id));
+        base.served = own.map((t) => nm(t.id));
+        base.now = loading && e ? { label: `Đang nạp ${nm(loading.id)} (${Math.round(e.progress * 100)}%)`, color: '#4ade80' } : { label: 'Rảnh — chờ xe', color: '#94a3b8' };
+    } else if (sel.kind === 'drill') base.now = { label: 'Đang khoan', color: '#3b82f6' };
+    else base.now = { label: 'Đang làm việc', color: '#4ade80' };
+    const rows = buildInfoRows(base);
     return (
-        <Box>
-            <Box sx={{ color: STATE_COLOR[t.state], fontWeight: 700 }}>{STATE_LABEL[t.state]}</Box>
-            <Box>Máy xúc phụ trách: {ex ? <Box component="span" onClick={() => onPick({ kind: 'excavator', id: ex.id })} sx={{ color: '#7dd3fc', cursor: 'pointer', textDecoration: 'underline' }}>{ex.id}</Box> : '— (không phân công, đỗ kho)'}</Box>
-            {t.cycle && <Box>Nhóm tầng: {t.cycle.tier} · điểm đổ: chung</Box>}
-            <Box>Tải: {Math.round(t.load * 100)}% · số chuyến đã đổ: {t.trips}</Box>
-            {pos >= 0 && t.state !== 'LOADING' && <Box>Thứ tự phục vụ tại {ex!.id}: #{pos + (q[0]?.state === 'LOADING' ? 0 : 1)}</Box>}
-            {t.route && t.state !== 'LOADING' && t.state !== 'DUMPING' && t.state !== 'PARKED' && <Box>Quãng còn lại: {Math.max(0, Math.round(t.route.total - t.s))} px ảnh</Box>}
-            {t.cycle && <Box sx={{ color: 'rgba(226,232,240,.7)' }}>Tuyến chở: {t.cycle.haul.edgeIds.join('→')}</Box>}
-        </Box>
-    );
-}
-
-function ExcInfo({ sim, e, onPick }: { sim: PSim; e: PExc; onPick: (s: Sel) => void }) {
-    const own = sim.trucks.filter((t) => t.excId === e.id);
-    const order = serviceOrder(sim, e.id);
-    const loading = own.find((t) => t.state === 'LOADING');
-    const waiting = order.filter((t) => t.state !== 'LOADING');
-    const cyc = sim.trucks.find((t) => t.excId === e.id)?.cycle;
-    return (
-        <Box>
-            <Box sx={{ color: TIER_COLOR[e.tier] }}>Máy xúc {e.model ?? ''} · {e.tier} ({TIER_NAME[e.tier]})</Box>
-            <Box sx={{ color: loading ? '#4ade80' : '#94a3b8', fontWeight: 700 }}>{loading ? `Đang nạp ${loading.id} (${Math.round(e.progress * 100)}%)` : 'Rảnh — chờ xe'}</Box>
-            <Box>Xe đã nạp: {e.loads} · xe phân công: {own.length} · đang chờ: {waiting.length}</Box>
-            <Box sx={{ mt: 0.3, color: 'rgba(226,232,240,.7)' }}>Xe phục vụ (bấm để chọn):</Box>
-            {own.map((t) => (
-                <Box key={t.id} onClick={() => onPick({ kind: 'truck', id: t.id })} sx={{ display: 'flex', gap: 0.7, alignItems: 'center', cursor: 'pointer', '&:hover': { bgcolor: 'rgba(255,255,255,.08)' } }}>
-                    <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: STATE_COLOR[t.state] }} />
-                    <Box sx={{ flex: 1 }}>{t.id}</Box>
-                    <Box sx={{ color: 'rgba(226,232,240,.75)' }}>{STATE_LABEL[t.state]}</Box>
+        <Box sx={{ mt: 0.4 }}>
+            {rows.map((r) => (
+                <Box key={r.label} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1, py: '2px', borderTop: '1px solid rgba(255,255,255,.1)' }}>
+                    <Box sx={{ color: 'rgba(226,232,240,.65)', flex: 'none' }}>{r.label}</Box>
+                    <Box sx={{ textAlign: 'right', fontWeight: 700, minWidth: 0, wordBreak: 'break-word', color: r.color }}>
+                        {r.pick ? <Box component="span" onClick={() => onPick(r.pick!)} sx={{ color: '#7dd3fc', cursor: 'pointer', textDecoration: 'underline' }}>{r.value}</Box> : r.value}
+                        {r.sub && <Box sx={{ fontWeight: 400, fontSize: 10.5, color: 'rgba(226,232,240,.65)' }}>{r.sub}</Box>}
+                    </Box>
                 </Box>
             ))}
-            {cyc && <Box sx={{ mt: 0.4, color: 'rgba(226,232,240,.7)' }}>Tuyến tới điểm đổ: {cyc.haul.edgeIds.join('→')}</Box>}
-            <Box sx={{ color: 'rgba(226,232,240,.55)' }}>Vị trí đứng lệch trái đường {EXC_OFFSET} px (bậc xúc)</Box>
         </Box>
     );
 }
-
