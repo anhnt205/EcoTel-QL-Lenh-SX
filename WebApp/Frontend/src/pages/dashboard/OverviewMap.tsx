@@ -53,7 +53,7 @@ const initialView = (): MapView => (NO_TWIN ? 'map' : 'twin');
 
 export default function OverviewMap({ machineCount, vehicleCount, departmentCount, userCount, renderPanels, headerSlot }: Props) {
     const isNarrow = useMediaQuery('(max-width:1199px)');
-    const demoScene = useScene() === 'demo'; // cảnh demo v2 có danh sách máy xúc riêng → ẩn thanh thiết bị thật
+    const demoScene = useScene() !== 'live'; // cảnh demo (v2 3D, v3 phối cảnh) có danh sách máy xúc riêng → ẩn thanh thiết bị thật
     const { p } = useOverviewTheme();
     // Hai màn trong cùng khung: Digital Twin (twin) và phân bố thiết bị theo khu (map); nút chuyển nằm cạnh nút sáng/tối ở khung đồng hồ.
     const [view, setView] = useState<MapView>(initialView);

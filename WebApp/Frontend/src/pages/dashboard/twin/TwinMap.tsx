@@ -19,7 +19,7 @@ import { cyclePath, cycleTruckAt, Phase, Placed, runTruckAt, simTime } from './t
 import { ART_BOTTOM, ART_TOP, ARM_REST, DozerArt, DrillArt, ExcavatorArt, heapTransform, TruckArt, TwinDefs } from './twinArt';
 import { deviceOutputShort, deviceTitle, TwinDevice, workLines } from './twinTypes';
 import { useSimSnapshot, type TwinState } from './useTwin';
-import { setScene, useScene } from './demo/sceneStore';
+import { setScene, TwinScene, useScene } from './demo/sceneStore';
 
 /** Màu theo trạng thái thiết bị (danh sách, vạch trạng thái của thiết bị ở kho). */
 export const TWIN_STATUS_COLOR: Record<string, string> = {
@@ -241,7 +241,8 @@ const facesLeft = (at: { x: number; y: number }) => {
 // Bản đồ 3D cần WebGL: trình duyệt không có thì ẩn nút 3D
 const NO_3D = typeof document !== 'undefined' && (() => { try { const c = document.createElement('canvas'); return !(c.getContext('webgl2') || c.getContext('webgl')); } catch { return true; } })();
 const TwinMap3D = lazy(() => import('./TwinMap3D'));
-const TwinDemo3D = lazy(() => import('./demo/TwinDemo3D')); // cảnh Cao Sơn Digital Twin v2 (dữ liệu demo), tải khi dùng
+const TwinDemo3D = lazy(() => import('./demo/TwinDemo3D')); // cảnh Cao Sơn Digital Twin v2 (địa hình 3D, dữ liệu demo), tải khi dùng
+const TwinPerspective = lazy(() => import('./demo/persp/TwinPerspective')); // cảnh Cao Sơn Digital Twin v3 (ảnh nền phối cảnh, dữ liệu demo), tải khi dùng
 
 const ZOOM_BTN = { width: 28, height: 28, borderRadius: '6px', border: '1px solid rgba(56,189,248,.5)', bgcolor: 'rgba(6,16,28,.82)', color: '#e0f2fe', fontSize: 16, fontWeight: 700, lineHeight: 1, cursor: 'pointer', fontFamily: MONO, '&:hover': { bgcolor: 'rgba(14,165,233,.35)' } } as const;
 
@@ -314,8 +315,10 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
         box.current = n;
         if (n) setBoxEl(n);
     }, []);
-    const scene = useScene(); // 'demo' = Cao Sơn Digital Twin v2 (mô phỏng, mặc định), 'live' = cảnh thiết bị thật cũ
-    const demo = scene === 'demo' && !NO_3D;
+    const scene = useScene(); // 'persp' = Cao Sơn Digital Twin v3 (ảnh phối cảnh, mô phỏng, mặc định), 'demo' = v2 (địa hình 3D), 'live' = cảnh thiết bị thật cũ
+    const demo3d = scene === 'demo' && !NO_3D;
+    const persp = scene === 'persp';
+    const demo = demo3d || persp; // một trong hai cảnh demo đang phủ khung
     const [mode3d, setMode3d] = useState(!NO_3D); // mặc định vào là bản đồ 3D (chủ dự án 2026-12-26); false: bản đồ phẳng 2D
     const [expanded, setExpanded] = useState(false); // mở rộng toàn màn hình (Fullscreen API; trình duyệt không hỗ trợ thì phủ kín cửa sổ)
     const nativeFs = useRef(false);
@@ -719,9 +722,14 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
             )}
 
             {/* Cảnh demo v2 (three.js): phủ kín khung, có điều khiển 2D/3D, bộ lọc, mô phỏng xe riêng */}
-            {demo && (
+            {demo3d && (
                 <Suspense fallback={<Typography sx={{ position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 3, fontFamily: MONO, fontSize: 12, color: '#e0f2fe' }}>Đang tải cảnh Digital Twin…</Typography>}>
                     <TwinDemo3D bottomInset={bottomInset} topInset={0} />
+                </Suspense>
+            )}
+            {persp && (
+                <Suspense fallback={<Typography sx={{ position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 3, fontFamily: MONO, fontSize: 12, color: '#e0f2fe' }}>Đang tải cảnh Digital Twin…</Typography>}>
+                    <TwinPerspective bottomInset={bottomInset} topInset={0} />
                 </Suspense>
             )}
 
@@ -745,11 +753,12 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
                 <Box component="button" type="button" title={expanded ? 'Thu nhỏ bản đồ (Esc)' : 'Mở rộng bản đồ toàn màn hình'} aria-label={expanded ? 'Thu nhỏ bản đồ' : 'Mở rộng bản đồ toàn màn hình'} onClick={toggleExpand} sx={tb()}>
                     {expanded ? '✕' : '⛶'}
                 </Box>
-                {!NO_3D && (
-                    <Box component="button" type="button" title={demo ? 'Chuyển sang cảnh thiết bị thật (theo lệnh và vị trí đang mô phỏng)' : 'Chuyển sang cảnh Cao Sơn Digital Twin v2 (dữ liệu demo)'} aria-pressed={demo} onClick={() => setScene(demo ? 'live' : 'demo')} sx={tb({ width: 'auto', px: 1, fontSize: 11, ...(demo ? { bgcolor: barMode ? 'rgba(245,158,11,.35)' : 'rgba(245,158,11,.55)' } : {}) })}>
-                        {demo ? 'Demo v2 ▸ Thiết bị thật' : 'Thiết bị thật ▸ Demo v2'}
+                {/* Chọn cảnh: phối cảnh (v3, mặc định) · 3D (v2, cần WebGL) · thiết bị thật */}
+                {([['persp', 'Phối cảnh', 'Cảnh Cao Sơn v3: ảnh nền phối cảnh 3D + thiết bị mô phỏng (dữ liệu demo)'], ...(NO_3D ? [] : [['demo', '3D', 'Cảnh Cao Sơn v2: địa hình 3D dựng từ ảnh vệ tinh + thiết bị mô phỏng (dữ liệu demo)']]), ['live', 'Thiết bị thật', 'Cảnh thiết bị thật theo lệnh và vị trí đang mô phỏng']] as [TwinScene, string, string][]).map(([k, label, title]) => (
+                    <Box key={k} component="button" type="button" title={title} aria-pressed={scene === k} onClick={() => setScene(k)} sx={tb({ width: 'auto', px: 1, fontSize: 11, ...(scene === k ? { bgcolor: k === 'live' ? (barMode ? 'rgba(14,165,233,.35)' : 'rgba(14,165,233,.55)') : (barMode ? 'rgba(245,158,11,.35)' : 'rgba(245,158,11,.55)') } : {}) })}>
+                        {label}
                     </Box>
-                )}
+                ))}
                 {!NO_3D && !demo && (
                     <Box component="button" type="button" title={mode3d ? "Xem bản đồ phẳng 2D" : "Xem bản đồ 3D moong Cao Sơn"} aria-label={mode3d ? "Chuyển sang bản đồ 2D" : "Chuyển sang bản đồ 3D"} aria-pressed={mode3d} onClick={() => setMode3d((v) => !v)} sx={tb({ width: 'auto', px: 1, fontSize: 11, ...(mode3d ? { bgcolor: barMode ? 'rgba(14,165,233,.35)' : 'rgba(14,165,233,.55)' } : {}) })}>
                         {mode3d ? "2D" : "3D"}
