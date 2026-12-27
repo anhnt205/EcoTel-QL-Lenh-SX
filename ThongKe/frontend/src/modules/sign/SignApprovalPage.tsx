@@ -9,6 +9,7 @@ import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useEmbedAutoHeight } from "@/hooks/useEmbedAutoHeight";
 import DocFrame, { type DocFrameHandle } from "./DocFrame";
 import { signService, type SignRequest, type SignStatus } from "./signService";
+import { screenHeight } from "./viewport";
 
 /** Menu "Ký duyệt" (2026-12-27): biên bản được gửi cho tôi ký, đã xử lý, và biên bản tôi đã trình. */
 
@@ -125,6 +126,8 @@ function SignDetailView({ id, onBack }: { id: number; onBack: () => void }) {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState("");
+  // tờ cuộn trong khung của nó, trang không dài quá màn hình => hộp xác nhận Ký / Thu hồi hiện ngay trước mắt
+  const [paperHeight] = useState(() => Math.max(360, screenHeight() - 260));
   const detail = useQuery({ queryKey: ["report-signs", "detail", id], queryFn: () => signService.detail(id), staleTime: 0 });
   const info = detail.data?.info;
   const mine = !!info && waitingForMe(info);
@@ -203,7 +206,7 @@ function SignDetailView({ id, onBack }: { id: number; onBack: () => void }) {
       <div className="overflow-auto bg-slate-50">
         {detail.isLoading && <div className="p-8 text-center text-sm text-slate-400">Đang tải…</div>}
         {detail.isError && <div className="p-8 text-center text-sm text-rose-600">{errorMessage(detail.error)}</div>}
-        {detail.data && <DocFrame ref={frame} html={detail.data.html} signatures={detail.data.signatures} />}
+        {detail.data && <DocFrame ref={frame} html={detail.data.html} signatures={detail.data.signatures} maxHeight={paperHeight} />}
       </div>
       {ConfirmDialogComponent}
     </div>

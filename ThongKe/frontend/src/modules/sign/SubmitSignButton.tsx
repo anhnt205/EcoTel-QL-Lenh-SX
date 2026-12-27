@@ -7,6 +7,7 @@ import DocFrame from "./DocFrame";
 import PeoplePicker from "./PeoplePicker";
 import { buildSignedHtml, readSlots, snapshotPaper, type SignRow } from "./signDoc";
 import { signService } from "./signService";
+import { visibleBox } from "./viewport";
 
 /** Nút "Trình duyệt" cạnh nút In của mọi báo cáo: chọn người ký → tên hiện ở phần ký của tờ → gửi cho họ ký. */
 export function SubmitSignButton({ target, title, disabled, className }: { target: RefObject<HTMLElement | null>; title: string; disabled?: boolean; className?: string }) {
@@ -39,6 +40,8 @@ function SubmitDialog({ paper, title, onClose }: { paper: HTMLElement; title: st
     return slots.map((s) => ({ slot: s.index, title: s.title, person: s.userId ? { id: s.userId, name: s.name } : null }));
   });
   const [busy, setBusy] = useState(false);
+  // đo một lần lúc mở: đặt hộp thoại vào đúng phần màn hình đang thấy
+  const [box] = useState(() => visibleBox());
   const built = useMemo(() => buildSignedHtml(paper, rows), [paper, rows]);
   const patch = (i: number, p: Partial<SignRow>) => setRows((all) => all.map((r, n) => (n === i ? { ...r, ...p } : r)));
 
@@ -58,7 +61,11 @@ function SubmitDialog({ paper, title, onClose }: { paper: HTMLElement; title: st
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="flex max-h-[92vh] w-[96vw] max-w-[1200px] flex-col gap-3 overflow-hidden p-4 sm:max-w-[1200px]">
+      <DialogContent
+        showWindowControls={false}
+        className="flex max-h-[92vh] w-[96vw] max-w-[1200px] flex-col gap-3 overflow-hidden p-4 sm:max-w-[1200px]"
+        {...(box ? { style: { top: box.top, height: box.height, maxHeight: box.height, translate: "-50% 0" } } : {})}
+      >
         <DialogHeader>
           <DialogTitle>Trình duyệt báo cáo</DialogTitle>
           <DialogDescription>Chọn người ký cho từng chỗ ký; chỗ để trống sẽ không gửi cho ai. Người ký phải được bật «Phần mềm Thống kê» ở danh mục Nhân viên.</DialogDescription>
