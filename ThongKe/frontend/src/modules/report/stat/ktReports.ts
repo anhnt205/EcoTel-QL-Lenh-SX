@@ -140,8 +140,8 @@ export const KT_REPORTS: StatReport[] = [
     name: "Bản thanh toán sản lượng than - đất PXVT (B4)", route: "PXVT → P.KTTCTK", freq: "Tháng",
     content: "Sản lượng, cung độ BQ, TKm theo chủng loại hàng × chủng loại xe",
     forms: [
-      { kind: "cross", label: "Theo mã hàng TTL (mẫu TTL)", spec: "KT-TTL" },
       { kind: "cross", label: "Bản thanh toán", spec: "KT-B4" },
+      { kind: "cross", label: "Theo mã hàng TTL (mẫu TTL)", spec: "KT-TTL" },
     ],
     source: `${SL} theo PXVT: chủng loại hàng × chủng loại xe.`,
   }),

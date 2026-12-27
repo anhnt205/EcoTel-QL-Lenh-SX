@@ -4,6 +4,7 @@ import { b4Rows, defaultHolidays, parseDays } from "../src/modules/report/stat/b
 import { buildCross, headerRows, toLines } from "../src/modules/report/stat/crossForm";
 import { writeCrossTable } from "../src/modules/report/stat/CrossFormPaper";
 import { KT_SPECS } from "../src/modules/report/stat/ktForms";
+import { KT_REPORTS } from "../src/modules/report/stat/ktReports";
 
 // khoá: mã hàng TTL, Đất/Than, chủng loại xe, hạng, tải trọng, ngày — số: trắc địa m3, tấn, Tkm
 const line = (code: string, cls: string, m3: number, ton: number, tkm: number, day = "3", load = "Đủ tải") => ({ keys: [code, cls, "CAT777E", "C1", load, day], values: [m3, ton, tkm] });
@@ -67,5 +68,12 @@ describe("B4: tờ bản thanh toán đúng mẫu lương", () => {
   });
   it("ô Ngày lễ", () => {
     expect([defaultHolidays(11), defaultHolidays(3), parseDays("1, 2 và 40")]).toEqual([[24], [], [1, 2]]);
+  });
+});
+
+describe("Trang B4", () => {
+  it("mở mặc định ở mẫu Bản thanh toán (có ô Ngày lễ)", () => {
+    const b4 = KT_REPORTS.find((r) => r.forms.some((f) => f.kind === "cross" && f.spec === "KT-B4"))!;
+    expect(b4.forms[0]).toMatchObject({ spec: "KT-B4" });
   });
 });
