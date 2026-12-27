@@ -11,7 +11,7 @@
  * - Khoá DÒNG: {@code <mã Chủng loại xe (NL)>_<CHỮ ĐẦU mã Hạng xe>_<DAT|Than>},
  *   vd {@code CAT777E_C_DAT}.
  * - Khoá CỘT: {@code T<tháng>.<nhóm khu vực>}, vd {@code T6.CS} — 12 tháng ×
- *   2 nhóm khu vực (QĐ-12), cộng 1 cột hệ số năm = trung bình 12 tháng.
+ *   2 nhóm khu vực (QĐ-12), cộng 1 cột hệ số năm = tích 12 tháng.
  *
  * SỬA NGÀY 07/09/2026 (QĐ-10, QĐ-12, QĐ-13). Bản dựng ngày 06/09 dùng khoá
  * dòng {@code <xe>_<mã hạng đầy đủ>_<mã phân loại>.<mã khu vực>} và cột chỉ
@@ -103,13 +103,27 @@ export function expandRowKeys(rows: string[][]): string[][] {
   });
 }
 
-/** Trung bình các giá trị số hợp lệ — bỏ ô trống/không phải số, null nếu không có ô nào. */
-export function averageOf(values: (string | undefined)[]): number | null {
-  const nums = values
-    .map((v) => (v ?? "").trim())
-    .filter((v) => v !== "")
-    .map((v) => Number(v.replace(",", ".")))
-    .filter((n) => !Number.isNaN(n));
-  if (nums.length === 0) return null;
-  return nums.reduce((a, b) => a + b, 0) / nums.length;
+/**
+ * HSNL điều chỉnh (năm) = TÍCH các tháng, KHÔNG làm tròn (2026-12-28, chủ dự án) — đúng bảng tính: FY5 = GA5*GC5*…*GW5.
+ * Nhân bằng số nguyên để không lẫn sai số dấu phẩy động (0,95 × 0,94 ra 0.893 chứ không phải 0.8929999…).
+ * Ô trống / không phải số bỏ qua (coi như × 1); không có ô nào → null. Trả chuỗi, ít nhất 2 chữ số lẻ.
+ */
+export function productOf(values: (string | undefined)[]): string | null {
+  let digits = BigInt(1);
+  let scale = 0;
+  let seen = false;
+  for (const raw of values) {
+    const m = /^(-?)(\d*)(?:[.,](\d*))?$/.exec((raw ?? "").trim());
+    if (!m || (!m[2] && !m[3])) continue;
+    const frac = (m[3] ?? "").replace(/0+$/, "");
+    digits *= BigInt(`${m[1]}${m[2] || "0"}${frac}`);
+    scale += frac.length;
+    seen = true;
+  }
+  if (!seen) return null;
+  const sign = digits < BigInt(0) ? "-" : "";
+  const all = String(digits < BigInt(0) ? -digits : digits).padStart(scale + 1, "0");
+  const whole = all.slice(0, all.length - scale);
+  const frac = all.slice(all.length - scale).replace(/0+$/, "");
+  return `${sign}${whole}.${frac.padEnd(2, "0")}`;
 }

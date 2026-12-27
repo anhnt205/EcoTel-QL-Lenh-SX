@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { expandRowKeys } from "../src/modules/catalog/fueladjust/fuelAdjustKeys";
+import { expandRowKeys, productOf } from "../src/modules/catalog/fueladjust/fuelAdjustKeys";
 
 // 2026-12-28 — chủ dự án: "phần này bạn phải tạo khóa để nhập liệu thông minh" (dán bảng có cột khoá ghép)
 describe("expandRowKeys", () => {
@@ -23,5 +23,20 @@ describe("expandRowKeys", () => {
   it("bảng không có khoá ghép thì trả nguyên", () => {
     const rows = [["CAT773E", "C", "DAT", "0,95"]];
     expect(expandRowKeys(rows)).toBe(rows);
+  });
+});
+
+// 2026-12-28 — chủ dự án: "hsnl năm bằng tích của các tháng (không làm tròn)"
+describe("productOf — HSNL năm = tích các tháng", () => {
+  it("nhân đủ các tháng, không làm tròn, không sai số dấu phẩy động", () => {
+    expect(productOf(["1.00", "1", "0.95", "1"])).toBe("0.95");
+    expect(productOf(["0,95", "0.94"])).toBe("0.893");
+    expect(productOf(["0.98", "0.97", "0.95"])).toBe("0.90307");
+    expect(productOf(["0.93", "0.93", "0.93", "0.93"])).toBe("0.74805201");
+    expect(productOf(["1.02", "1.02"])).toBe("1.0404");
+  });
+  it("ô trống bỏ qua; không có ô nào thì null", () => {
+    expect(productOf(["", undefined, "1"])).toBe("1.00");
+    expect(productOf(["", " "])).toBeNull();
   });
 });

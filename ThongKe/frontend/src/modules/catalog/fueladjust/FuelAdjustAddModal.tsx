@@ -25,10 +25,10 @@ import {
   FUEL_ADJUST_CLASSIFICATIONS,
   MONTH_COUNT,
   YEARLY_COL_LABEL,
-  averageOf,
   classificationKeyOf,
   expandRowKeys,
   monthColumnKeyOf,
+  productOf,
   rowKeyOf,
   yearlyColumnKeyOf,
   type AreaGroup,
@@ -295,8 +295,7 @@ export function FuelAdjustAddModal({
     const [a, k] = key.split(".") as [AreaGroup, string];
     if (!r.months[a]) return "";
     if (k === "yearly") {
-      const avg = averageOf(r.months[a]);
-      return avg !== null ? avg.toFixed(2) : "";
+      return productOf(r.months[a]) ?? "";
     }
     const m = /^m(\d+)$/.exec(k ?? "");
     return m ? String(r.months[a][Number(m[1]) - 1] ?? "").trim() : "";
@@ -592,8 +591,8 @@ export function FuelAdjustAddModal({
             else if (isEdit && original.cells?.[rowKey]?.[colKey] != null) cellPayload.push({ rowKey, colKey, value: null });
           });
           const yk = yearlyColumnKeyOf(a);
-          const avg = averageOf(r.months[a]);
-          if (avg !== null) cellPayload.push({ rowKey, colKey: yk, value: Math.round(avg * 1e6) / 1e6 });
+          const year12 = productOf(r.months[a]); // cột lưu numeric(19,6); màn xem tính lại từ 12 tháng nên không lệch
+          if (year12 !== null) cellPayload.push({ rowKey, colKey: yk, value: Number(year12) });
           else if (isEdit && original.cells?.[rowKey]?.[yk] != null) cellPayload.push({ rowKey, colKey: yk, value: null });
         }
       }
@@ -615,10 +614,10 @@ export function FuelAdjustAddModal({
 
   const title = isEdit ? "Sửa HS điều chỉnh NLDM" : mode === "copyYear" ? "Sao chép HS điều chỉnh NLDM" : "Thêm mới HS điều chỉnh NLDM";
   const subtitle = isEdit
-    ? "Sửa hệ số từng tháng của các dòng đã có (không thêm/bớt dòng). Hệ số năm tự động cập nhật (trung bình 12 tháng)."
+    ? "Sửa hệ số từng tháng của các dòng đã có (không thêm/bớt dòng). Hệ số năm tự động cập nhật (tích các tháng)."
     : mode === "copyYear"
       ? "Chọn năm đích, chỉnh lại nếu cần rồi lưu — bảng sẽ được tạo mới cho năm đó."
-      : "Chọn năm và nhóm khu vực, sau đó nhập hệ số cho từng tháng. Hệ số năm được hệ thống tự động cập nhật (trung bình 12 tháng).";
+      : "Chọn năm và nhóm khu vực, sau đó nhập hệ số cho từng tháng. Hệ số năm được hệ thống tự động cập nhật (tích các tháng).";
 
   const vehicleOptions = (current: string) =>
     current && !vehicles.some((v) => v.code === current) ? [{ id: -1, code: current, name: "" }, ...vehicles] : vehicles;
@@ -855,10 +854,10 @@ export function FuelAdjustAddModal({
                         </>
                       )}
                       {areaGroups.map((a) => {
-                        const avg = averageOf(r.months[a]);
+                        const year12 = productOf(r.months[a]);
                         return (
                           <Fragment key={a}>
-                            <td hidden={hid(faKey(a, "yearly"))} className="fa-avg">{avg !== null ? avg.toFixed(2) : ""}</td>
+                            <td hidden={hid(faKey(a, "yearly"))} className="fa-avg">{year12 ?? ""}</td>
                             {r.months[a].map((m, mi) => (
                               <td key={mi} {...cell(faKey(a, `m${mi + 1}`), hid(faKey(a, `m${mi + 1}`)))}>
                                 <input

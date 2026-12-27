@@ -5,7 +5,7 @@ import ViewGrid, { type ViewColumn } from "../design/ViewGrid";
 import "@/styles/catalog-design.css";
 import type { MatrixGrid } from "../matrix/matrixService";
 import { type VehicleOutputYear } from "../vehicleoutput/VehicleOutputYearTable";
-import { AREA_GROUPS, MONTH_COUNT, YEARLY_COL_LABEL, averageOf, classificationKeyOf, monthColumnKeyOf, yearlyColumnKeyOf } from "./fuelAdjustKeys";
+import { AREA_GROUPS, MONTH_COUNT, YEARLY_COL_LABEL, classificationKeyOf, monthColumnKeyOf, productOf, yearlyColumnKeyOf } from "./fuelAdjustKeys";
 
 interface AdjustRow {
   key: string;
@@ -67,10 +67,11 @@ function VersionGrid({ grid }: { grid: MatrixGrid }) {
     if (k === "__rank") return r.rank;
     if (k === "__cls") return classNameOf(r.cls);
     let v: number | undefined = r.cells[k];
-    // hệ số năm chưa lưu (lưới cũ) → hiện trung bình các tháng đã có, đồng bộ với form nhập (tự tính trung bình)
-    if (v == null && k.startsWith("NAM.")) {
+    // hệ số năm LUÔN tính lại = tích các tháng, không làm tròn (số đã lưu có thể là trung bình kiểu cũ); không có tháng nào mới hiện số lưu
+    if (k.startsWith("NAM.")) {
       const a = k.slice(4) as (typeof AREA_GROUPS)[number]["value"];
-      v = averageOf(Array.from({ length: MONTH_COUNT }, (_, i) => (r.cells[monthColumnKeyOf(i + 1, a)] == null ? "" : String(r.cells[monthColumnKeyOf(i + 1, a)])))) ?? undefined;
+      const year12 = productOf(Array.from({ length: MONTH_COUNT }, (_, i) => (r.cells[monthColumnKeyOf(i + 1, a)] == null ? "" : String(r.cells[monthColumnKeyOf(i + 1, a)]))));
+      if (year12 !== null) return year12;
     }
     return v == null ? "" : String(Math.round(v * 1e6) / 1e6);
   };
