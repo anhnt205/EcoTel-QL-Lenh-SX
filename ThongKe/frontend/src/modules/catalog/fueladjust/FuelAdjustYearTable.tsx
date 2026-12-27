@@ -5,7 +5,7 @@ import ViewGrid, { type ViewColumn } from "../design/ViewGrid";
 import "@/styles/catalog-design.css";
 import type { MatrixGrid } from "../matrix/matrixService";
 import { type VehicleOutputYear } from "../vehicleoutput/VehicleOutputYearTable";
-import { AREA_GROUPS, MONTH_COUNT, YEARLY_COL_LABEL, classificationKeyOf, monthColumnKeyOf, productOf, yearlyColumnKeyOf } from "./fuelAdjustKeys";
+import { AREA_GROUPS, HSNL_SPEC, MONTH_COUNT, YEARLY_COL_LABEL, classificationKeyOf, monthColumnKeyOf, productOf, yearlyColumnKeyOf, type FuelAdjustSpec } from "./fuelAdjustKeys";
 
 interface AdjustRow {
   key: string;
@@ -21,8 +21,8 @@ const splitRowKey = (key: string): { vehicle: string; rank: string; cls: string 
   return m ? { vehicle: m[1], rank: m[2], cls: m[3] } : { vehicle: key, rank: "", cls: "" };
 };
 
-/** Bảng của MỘT phiên bản — ĐỒNG BỘ với cửa sổ Thêm mới/Sửa: mỗi dòng (Chủng loại xe (NL) + Chất lượng + Phân loại), mỗi nhóm khu vực một khối 12 tháng + hệ số năm. */
-function VersionGrid({ grid }: { grid: MatrixGrid }) {
+/** Bảng của MỘT phiên bản — ĐỒNG BỘ với cửa sổ Thêm mới/Sửa: mỗi dòng (Chủng loại xe (NL) + Chất lượng + Phân loại), mỗi nhóm khu vực một khối các cột số của `spec`. */
+function VersionGrid({ grid, spec }: { grid: MatrixGrid; spec: FuelAdjustSpec }) {
   // Phân loại hiện TÊN theo danh mục Phân loại (đồng bộ với form nhập); mã chưa có trong danh mục hiện nguyên giá trị
   const { data: classes = [] } = useQuery({
     queryKey: ["classifications-options"],
@@ -45,14 +45,14 @@ function VersionGrid({ grid }: { grid: MatrixGrid }) {
     grid.cols.some((c) => c.key === yearlyColumnKeyOf(a) || c.key.endsWith(`.${a}`)),
   );
 
-  const areaKeys = (a: (typeof areas)[number]) => [yearlyColumnKeyOf(a), ...Array.from({ length: MONTH_COUNT }, (_, i) => monthColumnKeyOf(i + 1, a))];
+  const areaKeys = (a: (typeof areas)[number]) => [...(spec.yearly ? [yearlyColumnKeyOf(a)] : []), ...spec.values.map((v) => v.columnKey(a))];
   const columns = useMemo<ViewColumn[]>(
     () => [
       { key: "__vehicle", label: "Chủng loại xe (NL)", strong: true },
       { key: "__rank", label: "Chất lượng" },
       { key: "__cls", label: "Phân loại" },
       ...areas.flatMap((a) =>
-        areaKeys(a).map((k, i) => ({ key: k, label: i === 0 ? YEARLY_COL_LABEL : `Tháng ${i}`, align: "right" as const })),
+        areaKeys(a).map((k) => ({ key: k, label: spec.values.find((v) => v.columnKey(a) === k)?.label ?? YEARLY_COL_LABEL, align: "right" as const })),
       ),
     ],
     [areas.join(",")], // eslint-disable-line react-hooks/exhaustive-deps
@@ -75,19 +75,19 @@ function VersionGrid({ grid }: { grid: MatrixGrid }) {
     }
     return v == null ? "" : String(Math.round(v * 1e6) / 1e6);
   };
-  return <ViewGrid columns={columns} rows={rows} textOf={textOf} storageKey="view:fuel-adjust-year" showCount={false} columnGroups={columnGroups} />;
+  return <ViewGrid columns={columns} rows={rows} textOf={textOf} storageKey={spec.storageKey} showCount={false} columnGroups={columnGroups} />;
 }
 
 /**
- * Bảng HS điều chỉnh NLĐM của một NĂM, hiện ngay dưới dòng năm khi bấm Xem (dropdown mở rộng). Năm có nhiều phiên bản thì mỗi phiên bản một
+ * Bảng HS điều chỉnh NLĐM / HSDML của một NĂM, hiện ngay dưới dòng năm khi bấm Xem (dropdown mở rộng). Năm có nhiều phiên bản thì mỗi phiên bản một
  * bảng kèm dòng tiêu đề thời gian. Chỉ XEM — sửa/sao chép/xóa ở danh sách ngoài.
  */
-export function FuelAdjustYearTable({ year }: { year: VehicleOutputYear }) {
+export function FuelAdjustYearTable({ year, spec = HSNL_SPEC }: { year: VehicleOutputYear; spec?: FuelAdjustSpec }) {
   return (
     <div className="tkc-modal-overlay vg-inline">
       {year.versions.map((g) => (
         <div key={g.versionId}>
-          <VersionGrid grid={g} />
+          <VersionGrid grid={g} spec={spec} />
         </div>
       ))}
     </div>

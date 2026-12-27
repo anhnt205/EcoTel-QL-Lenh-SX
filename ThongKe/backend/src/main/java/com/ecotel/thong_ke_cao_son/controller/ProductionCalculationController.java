@@ -159,6 +159,15 @@ public class ProductionCalculationController {
                 coefficientRepository.findByReportPeriodIdOrderBySeamGroupExcavatorKeyAsc(periodId));
     }
 
+    /** "Áp Tkm" (chỉ xem) — hệ số TĐ lần 2: STD ÷ Σ TĐ.tanL1 / TĐ.tkmL1 của khoá trong tháng. */
+    @GetMapping("/ap-tkm")
+    public ApiResponse<List<AreaApplicationRowResponse>> apTkm(
+            @RequestParam int year, @RequestParam int month,
+            @RequestParam(required = false) String excavatorCode,
+            @RequestParam(required = false) String key) {
+        return ApiResponse.success(areaApplicationReportService.getMonthTkm(year, month, excavatorCode, key));
+    }
+
     /**
      * Danh mục "AP Tdia (m3-tấn-tkm)" (chỉ xem) — gộp theo tháng, đọc từ hệ số
      * trắc địa mà "Tính lại kỳ" đã sinh sẵn cho các kỳ trong tháng đó.

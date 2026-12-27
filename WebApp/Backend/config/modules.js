@@ -73,6 +73,7 @@ const MODULES = [
   m("tk-std-industrial", "STD (Đất CN)", "Danh mục › Số Trắc địa", ADM_DISP, ["survey-standards"]),
   m("tk-std-production", "STD (Đất SX/Than SX)", "Danh mục › Số Trắc địa", ADM_DISP, ["survey-standards"]),
   m("tk-survey", "Áp Trắc địa", "Danh mục › Số Trắc địa", ADM_DISP, ["production"]),
+  m("tk-survey-tkm", "Áp Tkm", "Danh mục › Số Trắc địa", ADM_DISP, ["production"]),
 
   // --- Danh mục › Đơn vị ---
   m("departments", "Phòng ban", "Danh mục › Đơn vị", ADM_DISP),
@@ -96,7 +97,7 @@ const MODULES = [
   m("tk-fuel-rank-factors", "Hệ số ĐMNL theo hạng xe", "Danh mục › Danh mục khác", ADM_DISP, ["fuel-rank-factors"]),
   m("tk-fuel-renovation-factors", "Hệ số ĐMNL theo cải tạo ben", "Danh mục › Danh mục khác", ADM_DISP, ["fuel-renovation-factors"]),
   m("tk-fuel-coal-factors", "Hệ số Than (CN-NK)", "Danh mục › Danh mục khác", ADM_DISP, ["fuel-coal-factors"]),
-  m("tk-fuel-hsdml-factors", "HSDML", "Danh mục › Danh mục khác", ADM_DISP, ["fuel-hsdml-factors"]),
+  m("tk-fuel-hsdml-factors", "HSDML", "Danh mục › Danh mục khác", ADM_DISP, ["matrix-catalogs"]),
   m("tk-fuel-bsnl-factors", "Hệ số BSNL", "Danh mục › Danh mục khác", ADM_DISP, ["fuel-bsnl-factors"]),
   m("tk-matrix-nldm", "Hệ số điều chỉnh DMNL", "Danh mục › Danh mục khác", ADM_DISP, ["matrix-catalogs"]),
   m("tk-suffixes", "Hậu tố", "Danh mục › Danh mục khác", ADM_DISP, ["suffixes"]),
@@ -154,7 +155,7 @@ const TK_RESOURCES = [
   "seam-groups", "warehouse-export-groups", "warehouse-import-groups", "import-floors", "survey-standards", "ttl-clh-items", "clh-mau-5a-items", "clh-mau-4a-items", "unloading-points",
   "vehicle-category-classes", "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks", "vehicle-rank-periods",
   "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients", "rock-deduction-coefficients",
-  "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors", "fuel-hsdml-factors",
+  "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors",
   "xit-coefficients", "mud-split-coefficients", "shift-norms", "ddlt-coefficients", "excavator-productivities-966", "report-heads",
 ];
 

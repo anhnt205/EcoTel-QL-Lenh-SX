@@ -22,12 +22,12 @@ describe("danh mục phân quyền theo menu", () => {
     expect(of("Danh mục › Thiết bị")).toEqual([
       "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Năng suất xúc (966)", "Hạng xe/máy", "Hạng xe theo thời gian", "Nhóm hạng xe/máy", "Năng suất xe (3305)", "Năng suất xe (966)", "Định mức nhiên liệu",
     ]);
-    expect(of("Danh mục › Số Trắc địa")).toEqual(["STD (Đất CN)", "STD (Đất SX/Than SX)", "Áp Trắc địa"]);
+    expect(of("Danh mục › Số Trắc địa")).toEqual(["STD (Đất CN)", "STD (Đất SX/Than SX)", "Áp Trắc địa", "Áp Tkm"]);
     expect(of("Danh mục › Đơn vị").slice(0, 6)).toEqual(["Phòng ban", "Chức danh", "Chức vụ", "Nhân viên", "Công việc", "Biện pháp an toàn"]);
   });
 
   test("không mục nào bị mất hay trùng khoá", () => {
     expect(new Set(MODULE_KEYS).size).toBe(MODULES.length);
-    expect(MODULES.length).toBe(83); // +1: HSDML (2026-12-28); +2: Năng suất xúc (966), Hạng xe theo thời gian; +2: CLH mẫu 5a, CLH mẫu 4a (2026-12-21); +1: Hệ số trừ đá (2026-12-24)
+    expect(MODULES.length).toBe(84); // +1: Áp Tkm (2026-12-28); +1: HSDML (2026-12-28); +2: Năng suất xúc (966), Hạng xe theo thời gian; +2: CLH mẫu 5a, CLH mẫu 4a (2026-12-21); +1: Hệ số trừ đá (2026-12-24)
   });
 });

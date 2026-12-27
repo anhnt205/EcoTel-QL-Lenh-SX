@@ -324,6 +324,14 @@ export const productionService = {
   periodAudits: async (periodId: number): Promise<ReportPeriodAudit[]> =>
     unwrap(await api.get(`/report-periods/${periodId}/audits`)) ?? [],
 
+  /** "Áp Tkm": cùng dạng dòng với Áp trắc địa; ô Tổng tấn / tkm là Σ TĐ.tanL1 / TĐ.tkmL1. */
+  apTkm: async (year: number, month: number, excavatorCode?: string, key?: string): Promise<AreaApplicationRow[]> =>
+    unwrap(
+      await api.get("/production/ap-tkm", {
+        params: { year, month, excavatorCode: excavatorCode || undefined, key: key || undefined },
+      }),
+    ) ?? [],
+
   apTracDia: async (
     year: number,
     month: number,

@@ -103,7 +103,7 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     expect(texts("Thiết bị")).toEqual([
       "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Năng suất xúc (966)", "Hạng xe/máy", "Hạng xe theo thời gian", "Nhóm hạng xe/máy", "Năng suất xe (3305)", "Năng suất xe (966)", "Định mức nhiên liệu",
     ]);
-    expect(texts("Số Trắc địa")).toEqual(["STD (Đất CN)", "STD (Đất SX/Than SX)", "Áp Trắc địa"]);
+    expect(texts("Số Trắc địa")).toEqual(["STD (Đất CN)", "STD (Đất SX/Than SX)", "Áp Trắc địa", "Áp Tkm"]);
     expect(texts("Đơn vị")).toEqual([
       "Phòng ban", "Chức danh", "Chức vụ", "Nhân viên", "Công việc", "Biện pháp an toàn", "Ca làm việc", "Kỳ báo cáo",
     ]);

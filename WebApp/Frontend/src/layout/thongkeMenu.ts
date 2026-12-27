@@ -128,6 +128,7 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
       { text: "STD (Đất CN)", to: "/danh-muc/std-dat-cn", module: "tk-std-industrial" },
       { text: "STD (Đất SX/Than SX)", to: "/danh-muc/std-dat-sx-than-sx", module: "tk-std-production" },
       { text: "Áp Trắc địa", to: "/danh-muc/ap-tracdia", module: "tk-survey" },
+      { text: "Áp Tkm", to: "/danh-muc/ap-tkm", module: "tk-survey-tkm" }, // 2026-12-28, cùng quyền dữ liệu với Áp Trắc địa
     ],
   },
   {

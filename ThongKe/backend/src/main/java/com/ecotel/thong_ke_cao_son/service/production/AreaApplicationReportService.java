@@ -4,6 +4,7 @@ import com.ecotel.thong_ke_cao_son.dto.response.AreaApplicationRowResponse;
 import com.ecotel.thong_ke_cao_son.model.ReportPeriod;
 import com.ecotel.thong_ke_cao_son.model.SurveyCoefficient;
 import com.ecotel.thong_ke_cao_son.model.SurveyStandard;
+import com.ecotel.thong_ke_cao_son.repository.ProductionResultRepository;
 import com.ecotel.thong_ke_cao_son.repository.ReportPeriodRepository;
 import com.ecotel.thong_ke_cao_son.repository.SurveyCoefficientRepository;
 import com.ecotel.thong_ke_cao_son.repository.SurveyStandardRepository;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.function.BinaryOperator;
 
 /**
  * Danh mục <b>"AP Tdia (m3-tấn-tkm)"</b> (chỉ xem) — xem
@@ -30,6 +32,7 @@ public class AreaApplicationReportService {
     private final ReportPeriodRepository periodRepository;
     private final SurveyCoefficientRepository coefficientRepository;
     private final SurveyStandardRepository surveyStandardRepository;
+    private final ProductionResultRepository resultRepository;
 
     @Transactional(readOnly = true)
     public List<AreaApplicationRowResponse> getMonth(int year, int month,
@@ -47,6 +50,32 @@ public class AreaApplicationReportService {
             coefficients = coefficientRepository.findByReportPeriodIdInAndKind(periodIds, SurveyCoefficient.Kind.AP_TDIA);
         }
 
+        return rows(year, month, excavatorCode, key, coefficients, AreaApplicationReportService::ratio);
+    }
+
+    /**
+     * Màn <b>"Áp Tkm"</b> (2026-12-28, chủ dự án: "gen danh mục Áp Tkm giống sheet Áp Tkm Excel, thiết kế như Áp trắc địa") — cùng dòng và cùng
+     * số STD với Áp trắc địa, nhưng ba cột tổng là Σ Tổng m3, Σ TĐ.tanL1 (vào ô Tổng tấn), Σ TĐ.tkmL1 (vào ô Tổng tkm): HS tấn / tkm chính là
+     * HS.Tdia.Tan / HS.Tdia.Tkm mà máy chủ áp cho chuyến. HS giữ 6 số lẻ để đối chiếu; không có số để chia thì HS = 1 như bảng tính.
+     */
+    @Transactional(readOnly = true)
+    public List<AreaApplicationRowResponse> getMonthTkm(int year, int month, String excavatorCode, String key) {
+        java.time.LocalDate from = java.time.LocalDate.of(year, month, 1);
+        List<SurveyCoefficient> sums = new ArrayList<>();
+        for (Object[] a : resultRepository.sumL1ByKey(from, from.withDayOfMonth(from.lengthOfMonth()))) {
+            SurveyCoefficient c = new SurveyCoefficient(); // chỉ để cộng vào dòng, không lưu
+            c.setSeamGroupExcavatorKey((String) a[0]);
+            c.setAcceptanceProduct((String) a[1]);
+            c.setTotalM3((BigDecimal) a[2]);
+            c.setTotalTon((BigDecimal) a[3]);
+            c.setTotalTkm((BigDecimal) a[4]);
+            sums.add(c);
+        }
+        return rows(year, month, excavatorCode, key, sums, AreaApplicationReportService::excelRatio);
+    }
+
+    private List<AreaApplicationRowResponse> rows(int year, int month, String excavatorCode, String key,
+                                                  List<SurveyCoefficient> coefficients, BinaryOperator<BigDecimal> hs) {
         // 2026-12-21 (chủ dự án: "bảng Áp TĐ là tổng hợp khoá của 2 bảng STD kia"): các DÒNG của bảng là khoá của hai bảng STD
         // (Đất CN, Đất SX/Than SX) hiệu lực trong tháng; Máy xúc lấy từ STD; Tổng m3/tấn/tkm cộng từ các chuyến đã tính vào khoá đó.
         // Khoá chỉ có chuyến mà chưa khai STD thì không có dòng ở đây (báo thiếu STD ở thông báo tính sản lượng).
@@ -77,7 +106,7 @@ public class AreaApplicationReportService {
             if (key != null && !key.isBlank() && !key.equals(k)) continue;
             if (excavatorCode != null && !excavatorCode.isBlank()
                     && !excavatorCode.equalsIgnoreCase(excavator)) continue;
-            rows.add(e.getValue().toResponse(year, month, excavator, k));
+            rows.add(e.getValue().toResponse(year, month, excavator, k, hs));
         }
         rows.sort(Comparator.comparing(
                 r -> Optional.ofNullable(r.getExcavatorCode()).orElse(""),
@@ -149,7 +178,7 @@ public class AreaApplicationReportService {
             }
         }
 
-        AreaApplicationRowResponse toResponse(int year, int month, String excavator, String key) {
+        AreaApplicationRowResponse toResponse(int year, int month, String excavator, String key, BinaryOperator<BigDecimal> hs) {
             return AreaApplicationRowResponse.builder()
                     .year(year).month(month)
                     .excavatorCode(excavator)
@@ -160,15 +189,22 @@ public class AreaApplicationReportService {
                     .earthCnSurveyM3(cnSurveyM3).earthCnSurveyTon(cnSurveyTon).earthCnSurveyTkm(cnSurveyTkm)
                     .earthSxSurveyM3(sxSurveyM3).earthSxSurveyTon(sxSurveyTon).earthSxSurveyTkm(sxSurveyTkm)
                     .coalSurveyM3(coalSurveyM3).coalSurveyTon(coalSurveyTon).coalSurveyTkm(coalSurveyTkm)
-                    .earthCnHsM3(ratio(cnSurveyM3, cnM3)).earthCnHsTon(ratio(cnSurveyTon, cnTon)).earthCnHsTkm(ratio(cnSurveyTkm, cnTkm))
-                    .earthSxHsM3(ratio(sxSurveyM3, sxM3)).earthSxHsTon(ratio(sxSurveyTon, sxTon)).earthSxHsTkm(ratio(sxSurveyTkm, sxTkm))
-                    .coalHsM3(ratio(coalSurveyM3, coalM3)).coalHsTon(ratio(coalSurveyTon, coalTon)).coalHsTkm(ratio(coalSurveyTkm, coalTkm))
+                    .earthCnHsM3(hs.apply(cnSurveyM3, cnM3)).earthCnHsTon(hs.apply(cnSurveyTon, cnTon)).earthCnHsTkm(hs.apply(cnSurveyTkm, cnTkm))
+                    .earthSxHsM3(hs.apply(sxSurveyM3, sxM3)).earthSxHsTon(hs.apply(sxSurveyTon, sxTon)).earthSxHsTkm(hs.apply(sxSurveyTkm, sxTkm))
+                    .coalHsM3(hs.apply(coalSurveyM3, coalM3)).coalHsTon(hs.apply(coalSurveyTon, coalTon)).coalHsTkm(hs.apply(coalSurveyTkm, coalTkm))
                     .build();
         }
     }
 
     private static BigDecimal nz(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
+    }
+
+    /** Áp Tkm: như sheet Excel "Ap Tkm" — IF(tổng=0, 1, STD ÷ tổng), 6 số lẻ; chưa khai STD thì TRỐNG. */
+    static BigDecimal excelRatio(BigDecimal numerator, BigDecimal denominator) {
+        if (numerator == null) return null;
+        if (denominator == null || denominator.signum() == 0) return BigDecimal.ONE;
+        return numerator.divide(denominator, 6, java.math.RoundingMode.HALF_UP);
     }
 
     /**

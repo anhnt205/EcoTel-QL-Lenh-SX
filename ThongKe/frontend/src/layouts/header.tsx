@@ -162,7 +162,8 @@ export function Header() {
               className={dropdownTriggerClass(
                 pathname.startsWith("/danh-muc") &&
                   !pathname.startsWith(ROUTES.DANH_MUC.DINH_MUC_NHIEN_LIEU) &&
-                  !pathname.startsWith(ROUTES.DANH_MUC.AP_TRAC_DIA),
+                  !pathname.startsWith(ROUTES.DANH_MUC.AP_TRAC_DIA) &&
+                  !pathname.startsWith(ROUTES.DANH_MUC.AP_TKM),
               )}
             >
               <FolderTree className="h-4 w-4 mr-0.5" />
@@ -227,6 +228,14 @@ export function Header() {
           >
             <Ruler className="h-4 w-4 mr-0.5" />
             Áp Trắc Địa
+          </NavLink>
+
+          <NavLink
+            to={ROUTES.DANH_MUC.AP_TKM}
+            className={({ isActive }) => navItemClass(isActive || pathname.startsWith(ROUTES.DANH_MUC.AP_TKM))}
+          >
+            <Ruler className="h-4 w-4 mr-0.5" />
+            Áp Tkm
           </NavLink>
 
           {/* Đối chiếu */}

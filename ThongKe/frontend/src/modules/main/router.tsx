@@ -83,7 +83,7 @@ const FuelRankFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFacto
 const FuelRenovationFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelRenovationFactors })));
 const FuelCoalFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelCoalFactors })));
 const FuelCoalConvertFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelCoalConvertFactors })));
-const FuelHsdmlFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelHsdmlFactors })));
+const HsdmlMatrixPage = lazy(() => import("@/modules/catalog/pages/HsdmlMatrix"));
 const FuelBsnlFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelBsnlFactors })));
 const ReportPeriodsPage = lazy(() => import("@/modules/catalog/pages/ReportPeriods"));
 const EditLockSettingsPage = lazy(() => import("@/modules/catalog/pages/EditLockSettings"));
@@ -503,7 +503,7 @@ export const mainRoutes = (
         path={ROUTES.DANH_MUC.HE_SO_HSDML}
         element={
           <Suspense fallback={<PageLoader />}>
-            <FuelHsdmlFactorsPage />
+            <HsdmlMatrixPage />
           </Suspense>
         }
       />
@@ -639,6 +639,14 @@ export const mainRoutes = (
         element={
           <Suspense fallback={<PageLoader />}>
             <AreaApplicationReportPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.DANH_MUC.AP_TKM}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <AreaApplicationReportPage key="tkm" mode="tkm" />
           </Suspense>
         }
       />

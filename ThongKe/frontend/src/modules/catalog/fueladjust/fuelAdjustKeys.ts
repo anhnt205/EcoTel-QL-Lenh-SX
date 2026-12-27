@@ -69,6 +69,67 @@ export const yearlyColumnKeyOf = (area: AreaGroup): string => `NAM.${area}`;
 
 export const YEARLY_COL_LABEL = "HSNL điều chỉnh (năm)";
 
+/**
+ * Hai danh mục dùng CHUNG một màn (danh sách theo năm, bảng xem, cửa sổ Thêm / Sửa / Sao chép) — chỉ khác các cột số (2026-12-28,
+ * chủ dự án: "làm giống Hệ số điều chỉnh NLDM, khác đầu số thôi"): HS điều chỉnh NLĐM = 12 tháng + hệ số năm; HSDML = một hệ số.
+ */
+export interface FuelAdjustSpec {
+  /** Mã lưới ở máy chủ. */
+  code: string;
+  /** Tên danh mục. */
+  noun: string;
+  /** Tên trong tiêu đề cửa sổ. */
+  modalNoun: string;
+  description: string;
+  trail: string[];
+  draftKey: string;
+  layoutKey: string;
+  storageKey: string;
+  /** Có cột hệ số năm = tích các cột số (cột `NAM.<nhóm>`). */
+  yearly: boolean;
+  /** Các cột số của MỖI nhóm khu vực. */
+  values: { label: string; columnKey: (a: AreaGroup) => string }[];
+  /** Cách gọi các cột số trong câu báo. */
+  valuesNoun: string;
+  createHint: string;
+  editHint: string;
+  quickTitle: string;
+}
+
+export const HSNL_SPEC: FuelAdjustSpec = {
+  code: "HS_DIEU_CHINH_NLDM",
+  noun: "HS điều chỉnh NLĐM",
+  modalNoun: "HS điều chỉnh NLDM",
+  description: "Quản lý hệ số điều chỉnh nhiên liệu định mức theo năm",
+  trail: ["Danh mục", "Thống kê sản lượng"],
+  draftKey: "fuel-adjust-add",
+  layoutKey: "popup:fuel-adjust",
+  storageKey: "view:fuel-adjust-year",
+  yearly: true,
+  values: Array.from({ length: MONTH_COUNT }, (_, i) => ({ label: `Tháng ${i + 1}`, columnKey: (a: AreaGroup) => monthColumnKeyOf(i + 1, a) })),
+  valuesNoun: "12 tháng",
+  createHint: "Chọn năm và nhóm khu vực, sau đó nhập hệ số cho từng tháng. Hệ số năm được hệ thống tự động cập nhật (tích các tháng).",
+  editHint: "Sửa hệ số từng tháng của các dòng đã có (không thêm/bớt dòng). Hệ số năm tự động cập nhật (tích các tháng).",
+  quickTitle: "Chụp ảnh bảng / chọn file Excel — tự tách xe, chất lượng, phân loại và 12 tháng",
+};
+
+export const HSDML_SPEC: FuelAdjustSpec = {
+  code: "HSDML",
+  noun: "HSDML",
+  modalNoun: "HSDML",
+  description: "Hệ số HSDML theo năm — NLĐM đã ĐCHS theo tháng = HSDML × Tổng NLĐM hiện hành_Ngthu",
+  trail: ["Danh mục", "Danh mục khác"],
+  draftKey: "fuel-hsdml-add",
+  layoutKey: "popup:fuel-hsdml",
+  storageKey: "view:fuel-hsdml-year",
+  yearly: false,
+  values: [{ label: "HSDML", columnKey: (a: AreaGroup) => `HS.${a}` }],
+  valuesNoun: "hệ số",
+  createHint: "Chọn năm và nhóm khu vực, sau đó nhập hệ số HSDML cho từng Chủng loại xe + Chất lượng + Phân loại.",
+  editHint: "Sửa hệ số của các dòng đã có (không thêm/bớt dòng).",
+  quickTitle: "Chụp ảnh bảng / chọn file Excel — tự tách xe, chất lượng, phân loại và hệ số",
+};
+
 export const rowKeyOf = (
   fuelClassCode: string,
   rankCode: string,

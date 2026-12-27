@@ -606,7 +606,6 @@ public class ProductionCalculationService {
             case COAL_CN_NK -> "Hệ số Than (CN-NK)";
             case BSNL -> "Hệ số BSNL";
             case COAL_CONVERT -> "Hệ số than quy đổi";
-            case HSDML -> "HSDML";
         };
     }
 
@@ -767,6 +766,12 @@ public class ProductionCalculationService {
             } catch (RuntimeException e) {
                 warnings.add("Chưa dùng được lưới " + code + " — nhánh nhiên liệu bỏ trống.");
             }
+        }
+        // HSDML không bắt buộc: năm chưa khai thì các cột dùng HSDML để trống, KHÔNG cảnh báo (cảnh báo sẽ chặn lưu cả kỳ)
+        try {
+            grids.put("HSDML", matrixService.getGridAt("HSDML", date));
+        } catch (RuntimeException ignored) {
+            // chưa có phiên bản của năm
         }
         return grids;
     }

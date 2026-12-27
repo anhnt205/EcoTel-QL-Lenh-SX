@@ -90,6 +90,15 @@ public interface ProductionResultRepository extends JpaRepository<ProductionResu
      */
     boolean existsByProductionDateBetweenAndReportPeriodIsNull(java.time.LocalDate fromDate, java.time.LocalDate toDate);
 
+    /** Màn "Áp Tkm": {khoá, SPNT, Σ Tổng m3, Σ TĐ.tanL1, Σ TĐ.tkmL1} của tháng — gom ngay ở CSDL (một tháng hàng chục nghìn dòng). */
+    @Query("""
+            SELECT r.seamGroupExcavatorKey, r.acceptanceProduct, SUM(r.totalM3), SUM(r.tdTonL1), SUM(r.tdTkmL1)
+            FROM ProductionResult r
+            WHERE r.reportPeriod IS NULL AND r.productionDate BETWEEN :fromDate AND :toDate
+            GROUP BY r.seamGroupExcavatorKey, r.acceptanceProduct
+            """)
+    List<Object[]> sumL1ByKey(@Param("fromDate") java.time.LocalDate fromDate, @Param("toDate") java.time.LocalDate toDate);
+
     /** Còn dòng tính theo công thức trắc địa cũ (có TĐ.Tổng m3 nhưng chưa lưu TĐ.tanL1 — trước 2026-12-23) trong khoảng ngày. */
     boolean existsByProductionDateBetweenAndSurveyM3IsNotNullAndTdTonL1IsNull(java.time.LocalDate fromDate, java.time.LocalDate toDate);
 
@@ -104,4 +113,13 @@ public interface ProductionResultRepository extends JpaRepository<ProductionResu
             """, nativeQuery = true)
     boolean existsUnroundedSurveyM3(@Param("fromDate") java.time.LocalDate fromDate,
                                     @Param("toDate") java.time.LocalDate toDate);
+
+    /** Còn dòng có Tổng m3 lẻ hơn 3 chữ số (dòng DaXit.NK tính trước 2026-12-28) trong khoảng ngày. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM production_results r
+                           WHERE r.production_date BETWEEN :fromDate AND :toDate
+                             AND r.total_m3 IS NOT NULL AND r.total_m3 <> ROUND(r.total_m3, 3))
+            """, nativeQuery = true)
+    boolean existsUnroundedTotalM3(@Param("fromDate") java.time.LocalDate fromDate,
+                                   @Param("toDate") java.time.LocalDate toDate);
 }

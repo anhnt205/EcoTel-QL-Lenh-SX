@@ -37,6 +37,10 @@ final class MatrixCatalogDefaults {
             case "HS_DIEU_CHINH_NLDM" -> Optional.of(of(code, "HS điều chỉnh NLĐM", "Chủng loại xe + hạng + phân loại", "Khu vực xúc", "hệ số",
                     null, "/excavation-areas", false, false, 6,
                     "Khoá dòng là chuỗi ghép chủng loại xe _ hạng xe _ phân loại."));
+            // 2026-12-28: HSDML theo năm — cùng khoá dòng với HS điều chỉnh NLĐM, mỗi nhóm khu vực một cột hệ số (HS.CS / HS.KC)
+            case "HSDML" -> Optional.of(of(code, "HSDML", "Chủng loại xe + hạng + phân loại", "Khu vực xúc", "hệ số",
+                    null, "/excavation-areas", false, false, 6,
+                    "Khoá dòng là chuỗi ghép chủng loại xe _ hạng xe _ phân loại; cột HS.CS / HS.KC."));
             default -> Optional.empty();
         };
     }

@@ -109,18 +109,6 @@ public class FuelNormFactor {
     @Column(name = "factor", nullable = false, precision = 19, scale = 6)
     private BigDecimal factor;
 
-    /** HSDML: {@link #factor} là hệ số KC, đây là hệ số CS. */
-    @Column(name = "factor_cs", precision = 19, scale = 6)
-    private BigDecimal factorCs;
-
-    /** HSDML: phân loại DAT / Than. */
-    @Column(name = "classification", length = 10)
-    private String classification;
-
-    /** HSDML: chữ cái hạng xe (A, B, C). */
-    @Column(name = "rank_letter", length = 10)
-    private String rankLetter;
-
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 

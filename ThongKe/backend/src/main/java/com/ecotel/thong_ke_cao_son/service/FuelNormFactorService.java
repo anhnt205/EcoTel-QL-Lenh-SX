@@ -15,7 +15,6 @@ import com.ecotel.thong_ke_cao_son.repository.AcceptanceProductRepository;
 import com.ecotel.thong_ke_cao_son.repository.FuelNormFactorRepository;
 import com.ecotel.thong_ke_cao_son.repository.VehicleRankRepository;
 import com.ecotel.thong_ke_cao_son.service.production.FuelNormFactorSet;
-import com.ecotel.thong_ke_cao_son.service.production.ProductionKeys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -48,15 +47,8 @@ public class FuelNormFactorService {
     /** Nạp TOÀN BỘ hệ số một lần cho cả kỳ tính (bảng nhỏ) — engine gọi hàm này một lần rồi tra trong bộ nhớ. */
     @Transactional(readOnly = true)
     public FuelNormFactorSet snapshot() {
-        List<FuelNormFactor> all = repository.findAll();
-        return new FuelNormFactorSet(
-                all.stream().filter(f -> f.getKind() != FuelNormFactorKind.HSDML).map(FuelNormFactorService::toRule).toList(),
-                vehicleRankPeriodService != null ? vehicleRankPeriodService.timeline() : null)
-                .withHsdml(all.stream().filter(f -> f.getKind() == FuelNormFactorKind.HSDML)
-                        .map(f -> new FuelNormFactorSet.Hsdml(
-                                ProductionKeys.fuelAdjustRowKey(f.getVehicleType(), f.getRankLetter(), f.getClassification()),
-                                f.getEffectiveFrom(), f.getEffectiveTo(), f.getFactor(), f.getFactorCs()))
-                        .toList());
+        return new FuelNormFactorSet(repository.findAll().stream().map(FuelNormFactorService::toRule).toList(),
+                vehicleRankPeriodService != null ? vehicleRankPeriodService.timeline() : null);
     }
 
     private static FuelNormFactorSet.Rule toRule(FuelNormFactor e) {
@@ -110,8 +102,7 @@ public class FuelNormFactorService {
     @Transactional
     public List<FuelNormFactorResponse> bulkCreate(FuelNormFactorKind kind, List<FuelNormFactorRequest> requests) {
         // Theo hạng xe: một dòng chọn NHIỀU hạng (A, B, C…) + một hệ số → mỗi hạng một bản ghi (cùng thời gian, cùng hệ số)
-        return requests.stream().flatMap(r -> splitRanks(kind, r).stream()).flatMap(r -> splitHsdmlTypes(kind, r).stream())
-                .map(r -> create(kind, r)).toList();
+        return requests.stream().flatMap(r -> splitRanks(kind, r).stream()).map(r -> create(kind, r)).toList();
     }
 
     /** Dòng nhóm theo hạng xe có nhiều mã hạng trong {@code vehicleRankName} → tách thành các yêu cầu một hạng. */
@@ -127,63 +118,6 @@ public class FuelNormFactorService {
             one.setNote(r.getNote());
             return one;
         }).toList();
-    }
-
-    /** HSDML: một dòng chọn NHIỀU chủng loại xe cùng hệ số → mỗi chủng loại một bản ghi. */
-    private static List<FuelNormFactorRequest> splitHsdmlTypes(FuelNormFactorKind kind, FuelNormFactorRequest r) {
-        if (kind != FuelNormFactorKind.HSDML) return List.of(r);
-        List<String> codes = splitCodes(r.getVehicleType());
-        if (codes.size() <= 1) return List.of(r);
-        return codes.stream().map(code -> {
-            FuelNormFactorRequest one = new FuelNormFactorRequest();
-            one.setPeriod(r.getPeriod());
-            one.setVehicleType(code);
-            one.setRankLetter(r.getRankLetter());
-            one.setClassification(r.getClassification());
-            one.setFactor(r.getFactor());
-            one.setFactorCs(r.getFactorCs());
-            one.setNote(r.getNote());
-            return one;
-        }).toList();
-    }
-
-    /** HSDML: khoá = Chủng loại xe (NL) + Hạng xe (A/B/C) + Phân loại; một khoá không được có hai dòng chồng thời gian. */
-    private void applyHsdml(FuelNormFactor e, FuelNormFactorRequest r, Long selfId) {
-        CoalCoefficientService.Period p = CoalCoefficientService.parsePeriod(r.getPeriod());
-        String type = blankToNull(r.getVehicleType());
-        if (type == null) throw new BadRequestException("Chủng loại xe (NL) là bắt buộc");
-        if (splitCodes(type).size() > 1) throw new BadRequestException("Mỗi dòng đang sửa chỉ chọn một chủng loại xe (NL)");
-        String rank = blankToNull(r.getRankLetter());
-        if (rank == null) throw new BadRequestException("Hạng xe là bắt buộc");
-        rank = rank.substring(0, 1).toUpperCase(Locale.ROOT);
-        String raw = r.getClassification() == null ? "" : r.getClassification().trim().toLowerCase(Locale.ROOT);
-        String cls = List.of("dat", "đất").contains(raw) ? ProductionKeys.CLASS_EARTH
-                : List.of("than").contains(raw) ? ProductionKeys.CLASS_COAL : null;
-        if (cls == null) throw new BadRequestException("Phân loại chỉ nhận Đất hoặc Than");
-        if (r.getFactor() == null || r.getFactor().signum() <= 0 || r.getFactorCs() == null || r.getFactorCs().signum() <= 0) {
-            throw new BadRequestException("Hệ số KC và CS phải lớn hơn 0");
-        }
-        String key = ProductionKeys.fuelAdjustRowKey(type, rank, cls);
-        LocalDate from = p.from().atDay(1);
-        LocalDate to = p.to().atDay(1);
-        repository.findByKind(FuelNormFactorKind.HSDML).stream()
-                .filter(o -> !Objects.equals(o.getId(), selfId))
-                .filter(o -> key.equalsIgnoreCase(ProductionKeys.fuelAdjustRowKey(o.getVehicleType(), o.getRankLetter(), o.getClassification())))
-                .filter(o -> !o.getEffectiveFrom().isAfter(to) && !o.getEffectiveTo().isBefore(from))
-                .findFirst()
-                .ifPresent(o -> {
-                    throw new BadRequestException("Khoá " + key + " đã có dòng chồng thời gian " + CoalCoefficientService.format(YearMonth.from(o.getEffectiveFrom()))
-                            + " - " + CoalCoefficientService.format(YearMonth.from(o.getEffectiveTo())));
-                });
-        e.setEffectiveFrom(from);
-        e.setEffectiveTo(to);
-        e.setVehicleType(type);
-        e.setRankLetter(rank);
-        e.setClassification(cls);
-        e.setFactor(r.getFactor());
-        e.setFactorCs(r.getFactorCs());
-        e.setPriority(0);
-        e.setNote(r.getNote());
     }
 
     private static List<String> splitCodes(String text) {
@@ -223,10 +157,6 @@ public class FuelNormFactorService {
      */
     private void apply(FuelNormFactor e, FuelNormFactorRequest r, Long selfId) {
         FuelNormFactorKind kind = e.getKind();
-        if (kind == FuelNormFactorKind.HSDML) {
-            applyHsdml(e, r, selfId);
-            return;
-        }
         // Nhóm theo mùa chọn THÁNG trong năm (không có năm); các nhóm khác vẫn chọn khoảng thời gian MM/yyyy - MM/yyyy
         boolean season = kind == FuelNormFactorKind.SEASON;
         CoalCoefficientService.Period p = season ? null : CoalCoefficientService.parsePeriod(r.getPeriod());
@@ -418,7 +348,7 @@ public class FuelNormFactorService {
     private static String searchText(FuelNormFactorResponse r) {
         return String.join(" ",
                 nz(r.getPeriod()), nz(r.getMonths()), nz(r.getBsnlType()), nz(r.getAcceptanceProductName()), nz(r.getVehicleRankName()), nz(r.getVehicleType()),
-                nz(r.getVehicleCode()), nz(r.getCargo()), nz(r.getAreaGroup()), nz(r.getRankLetter()), nz(r.getClassification()), nz(r.getNote()))
+                nz(r.getVehicleCode()), nz(r.getCargo()), nz(r.getAreaGroup()), nz(r.getNote()))
                 .toLowerCase(Locale.ROOT);
     }
 
@@ -448,9 +378,6 @@ public class FuelNormFactorService {
                 .priority(e.getPriority())
                 .roundDigits(e.getRoundDigits())
                 .factor(e.getFactor())
-                .factorCs(e.getFactorCs())
-                .classification(e.getClassification())
-                .rankLetter(e.getRankLetter())
                 .note(e.getNote())
                 .createdAt(e.getCreatedAt())
                 .updatedAt(e.getUpdatedAt())

@@ -79,6 +79,41 @@ const PRODUCT_GROUPS: ProductGroup[] = [
 const colKey = (g: ProductGroup, m: { id: string }) => `${g.key}.${m.id}`;
 
 /**
+ * Hai màn dùng chung bảng này: "Áp Trắc địa" (HS = STD ÷ Σ TKE, đủ m3-tấn-tkm) và "Áp Tkm" (2026-12-28, như sheet "Ap Tkm": HS = STD ÷ Σ
+ * TĐ.tanL1 / TĐ.tkmL1). Áp Tkm chỉ hiện cột PHỤC VỤ TÍNH TOÁN (chủ dự án cùng ngày) — bảng "tinh toan" chỉ lấy HS tấn và HS tkm của sheet này,
+ * nên bỏ các cột m3 và khối tổng cộng; hệ số hiện 6 số lẻ để đối chiếu.
+ */
+export const AP_MODES = {
+  tdia: {
+    title: "Áp Trắc địa (m3-tấn-tkm)",
+    heading: "Áp Trắc Địa",
+    description: "Danh mục áp trắc địa theo năm, máy xúc và nhóm vỉa",
+    storageKey: "view:ap-tracdia",
+    sheet: "AP Tdia",
+    file: "AP_Tdia",
+    hsDigits: 3,
+    metrics: METRICS,
+  },
+  tkm: {
+    title: "Áp Tkm",
+    heading: "Áp Tkm",
+    description: "Hệ số trắc địa tấn và Tkm = số TĐ ÷ tổng TĐ.tanL1 / TĐ.tkmL1 theo máy xúc và nhóm vỉa",
+    storageKey: "view:ap-tkm",
+    sheet: "Ap Tkm",
+    file: "AP_Tkm",
+    hsDigits: 6,
+    metrics: [
+      { id: "totalTon", label: "TĐ.tanL1", field: (g: ProductGroup) => g.totalTon },
+      { id: "totalTkm", label: "TĐ.tkmL1", field: (g: ProductGroup) => g.totalTkm },
+      { id: "surveyTon", label: "Số TĐ (tấn)", field: (g: ProductGroup) => g.surveyTon },
+      { id: "surveyTkm", label: "Số TĐ (tkm)", field: (g: ProductGroup) => g.surveyTkm },
+      { id: "hsTon", label: "HS (tấn)", field: (g: ProductGroup) => g.hsTon },
+      { id: "hsTkm", label: "HS (tkm)", field: (g: ProductGroup) => g.hsTkm },
+    ],
+  },
+};
+
+/**
  * Danh mục "Áp Trắc địa (m3-tấn-tkm)" — CHỈ XEM.
  *
  * Không có ô nhập nào: mỗi dòng đọc thẳng từ `SurveyCoefficient` (kind
@@ -89,7 +124,9 @@ const colKey = (g: ProductGroup, m: { id: string }) => `${g.key}.${m.id}`;
  * Chưa có kỳ nào của tháng được "Tính lại kỳ" thì bảng rỗng — đây là màn chỉ
  * đọc, không có cách tự sinh dữ liệu từ đây.
  */
-export default function AreaApplicationReportPage() {
+export default function AreaApplicationReportPage({ mode = "tdia" }: { mode?: keyof typeof AP_MODES }) {
+  const view = AP_MODES[mode];
+  const metrics = view.metrics;
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth() + 1);
@@ -122,8 +159,8 @@ export default function AreaApplicationReportPage() {
   }, []);
 
   const { data: rows = [], isLoading, refetch } = useQuery({
-    queryKey: ["ap-tracdia", searchYear, month, excavatorCode, key],
-    queryFn: () => productionService.apTracDia(searchYear, month, excavatorCode, key),
+    queryKey: ["ap-tracdia", mode, searchYear, month, excavatorCode, key],
+    queryFn: () => (mode === "tkm" ? productionService.apTkm : productionService.apTracDia)(searchYear, month, excavatorCode, key),
   });
 
   const handleSearch = () => {
@@ -143,15 +180,15 @@ export default function AreaApplicationReportPage() {
       { key: "excavator", label: "Máy xúc" },
       { key: "key", label: "Nhóm vỉa + Máy xúc", strong: true },
       ...PRODUCT_GROUPS.flatMap((g) =>
-        METRICS.map((m) => ({ key: colKey(g, m), label: m.label, align: "right" as const })),
+        metrics.map((m) => ({ key: colKey(g, m), label: m.label, align: "right" as const })),
       ),
     ],
-    [],
+    [metrics],
   );
   const columnGroups = useMemo(
     // ba sắc xanh khác nhau: Đất CN đậm, Đất SX vừa, Than SX nhạt
-    () => PRODUCT_GROUPS.map((g, i) => ({ label: g.label, keys: METRICS.map((m) => colKey(g, m)), tone: (i + 1) as 1 | 2 | 3 })),
-    [],
+    () => PRODUCT_GROUPS.map((g, i) => ({ label: g.label, keys: metrics.map((m) => colKey(g, m)), tone: (i + 1) as 1 | 2 | 3 })),
+    [metrics],
   );
 
   const textOf = (r: AreaApplicationRow, k: string): string => {
@@ -159,8 +196,8 @@ export default function AreaApplicationReportPage() {
     if (k === "excavator") return r.excavatorCode ?? "";
     if (k === "key") return r.seamGroupExcavatorKey;
     for (const g of PRODUCT_GROUPS) {
-      for (const m of METRICS) {
-        if (colKey(g, m) === k) return fmt(r[m.field(g)] as number | null, m.id.startsWith("hs") ? 3 : 0);
+      for (const m of metrics) {
+        if (colKey(g, m) === k) return fmt(r[m.field(g)] as number | null, m.id.startsWith("hs") ? view.hsDigits : 0);
       }
     }
     return "";
@@ -180,14 +217,14 @@ export default function AreaApplicationReportPage() {
         "Nhóm vỉa + Máy xúc": r.seamGroupExcavatorKey,
       };
       for (const g of PRODUCT_GROUPS) {
-        for (const m of METRICS) row[`${g.label} - ${m.label}`] = r[m.field(g)];
+        for (const m of metrics) row[`${g.label} - ${m.label}`] = r[m.field(g)];
       }
       return row;
     });
     // tiêu đề TÔ MÀU (2026-12-09); số giữ là số thật
     const headers = Object.keys(data[0]);
-    await downloadPlainWorkbook(`AP_Tdia_${String(month).padStart(2, "0")}_${searchYear}.xlsx`, [
-      { name: "AP Tdia", headers, rows: data.map((r) => headers.map((h) => r[h] as string | number | null)), freezeCols: 0 },
+    await downloadPlainWorkbook(`${view.file}_${String(month).padStart(2, "0")}_${searchYear}.xlsx`, [
+      { name: view.sheet, headers, rows: data.map((r) => headers.map((h) => r[h] as string | number | null)), freezeCols: 0 },
     ]);
     toast.success(`Đã tải ${rows.length} dòng.`);
   };
@@ -195,8 +232,8 @@ export default function AreaApplicationReportPage() {
   return (
     <DesignShell
       trail={["Danh mục", "Số Trắc địa"]}
-      title="Áp Trắc địa (m3-tấn-tkm)"
-      description="Danh mục áp trắc địa theo năm, máy xúc và nhóm vỉa"
+      title={view.title}
+      description={view.description}
     >
       <div className="ap-filters">
         <div className="ap-field">
@@ -252,7 +289,7 @@ export default function AreaApplicationReportPage() {
         {/* Bảng của tháng đang chọn */}
         <div className="ap-main">
           <div className="ap-main-head">
-            <h2>Áp Trắc Địa - {monthLabel}</h2>
+            <h2>{view.heading} - {monthLabel}</h2>
             <button type="button" className="btn" onClick={handleExport} title="Tải file Excel của tháng đang xem">
               <DIcon name="download" />
               Tải xuống (Excel)
@@ -263,7 +300,7 @@ export default function AreaApplicationReportPage() {
               columns={columns}
               rows={isLoading ? [] : rows}
               textOf={textOf}
-              storageKey="view:ap-tracdia"
+              storageKey={view.storageKey}
               columnGroups={columnGroups}
               emptyText={
                 isLoading

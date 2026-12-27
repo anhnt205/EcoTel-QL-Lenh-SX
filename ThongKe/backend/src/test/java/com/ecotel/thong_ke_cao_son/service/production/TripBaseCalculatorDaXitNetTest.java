@@ -113,6 +113,21 @@ class TripBaseCalculatorDaXitNetTest {
     }
 
     @Test
+    @DisplayName("Tổng m3 dòng đá làm tròn 3 chữ số (cột AL); đá trừ khỏi than vẫn lấy số chưa làm tròn")
+    void rockM3RoundedButCoalUsesExactRock() {
+        TransportReport r = report(LocalDate.of(2026, 11, 5), 10, "-1.437956", true);
+        TripBaseCalculator calc = calculator();
+
+        TripBaseResult rock = calc.calculate(r.getTrips().get(1));
+        TripBaseResult coal = calc.calculate(r.getTrips().get(0));
+
+        assertThat(rock.getTotalM3()).isEqualByComparingTo("1.438");
+        assertThat(rock.getTotalTon()).isEqualByComparingTo("2.876");
+        assertThat(coal.getWasteRockTon()).isEqualByComparingTo("2.875912");
+        assertThat(coal.getTotalTon()).isEqualByComparingTo("597.124088");
+    }
+
+    @Test
     @DisplayName("Chưa nhập Trừ vơi cho dòng đá → đá = 0 → tấn than giữ nguyên")
     void emptyDeductionLeavesCoal() {
         TransportReport r = report(LocalDate.of(2026, 12, 5), 10, "0", true);

@@ -56,6 +56,8 @@ public class TripBaseResult {
 
     /** BV — Vỉa KPMB; rỗng nếu nhóm vỉa không kết thúc bằng KPMB. */
     private final String seamKpmb;
+    /** Tổng tấn tính từ m³ chưa làm tròn — dòng DaXit.NK dùng số này để trừ đá khỏi than; dòng khác = Tổng tấn. */
+    private final BigDecimal rockTonExact;
 
     /**
      * Hệ số "Than tke trừ đá" ({@code HS.THAN.TRUDA}) đã nhân vào {@link #totalTon} — chỉ có với

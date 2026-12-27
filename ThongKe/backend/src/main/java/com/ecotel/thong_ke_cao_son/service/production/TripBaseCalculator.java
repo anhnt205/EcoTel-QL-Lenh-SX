@@ -159,7 +159,7 @@ public class TripBaseCalculator {
         BigDecimal model = resolveModel(trip, cargoType);
         BigDecimal tripCount = BigDecimal.valueOf(trip.getTripCount() != null ? trip.getTripCount() : 0);
         BigDecimal deduction = rockSignedDeduction(trip, nz(effectiveDeduction(trip, date)));
-        BigDecimal totalM3 = computeTotalM3(trip, cargoType, model, tripCount, deduction, nz(trip.getWeighedWeightTon()), density, earth);
+        BigDecimal totalM3 = computeTotalM3(trip, cargoType, model, tripCount, deduction, nz(trip.getWeighedWeightTon()), density, earth, 3);
         return computeTotalTon(totalM3, density, BigDecimal.ZERO, deduction, coal, null);
     }
 
@@ -260,12 +260,16 @@ public class TripBaseCalculator {
         BigDecimal wasteRock = splitRock != null ? splitRock : computeWasteRockTon(trip, cargoType, tonOriginalBeforeWaste, date);
         BigDecimal wasteRockM3 = computeWasteRockM3(trip, wasteRock, date);
 
-        BigDecimal totalM3 = computeTotalM3(trip, cargoType, model, tripCount, deduction, weighed, density, earth);
+        BigDecimal totalM3 = computeTotalM3(trip, cargoType, model, tripCount, deduction, weighed, density, earth, 3);
         // Hệ số "Than tke trừ đá" chỉ áp cho than sản xuất (docx dòng 315).
         // Nhân Hệ số KCS ÷ Hệ số Than TKE trừ đá của THÁNG sản xuất (danh mục Hệ số Than; chưa khai = 1).
         BigDecimal coalCoefficient = "than_sx".equalsIgnoreCase(acceptanceProduct)
                 ? coalMultiplier(trip, date) : null; // theo LOẠI: khu vực xúc CS → loại 1, KC → loại 2
         BigDecimal totalTon = computeTotalTon(totalM3, density, wasteRock, deduction, coal, coalCoefficient);
+        // Đá của dòng DaXit.NK đem TRỪ khỏi than lấy từ m³ CHƯA làm tròn (2026-12-28) — Đá thải của NKSXLĐ giữ đúng theo Hệ số trừ đá như bảng tính
+        BigDecimal rockTonExact = !com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(trip) ? totalTon
+                : computeTotalTon(computeTotalM3(trip, cargoType, model, tripCount, deduction, weighed, density, earth, 6),
+                        density, wasteRock, deduction, coal, coalCoefficient);
         BigDecimal totalTonBeforeCoal = coalCoefficient == null ? totalTon : computeTotalTon(totalM3, density, wasteRock, deduction, coal, null);
         BigDecimal totalTkm = computeTotalTkm(trip, weighed, totalTon);
 
@@ -312,6 +316,7 @@ public class TripBaseCalculator {
                 .seamKpmb(CargoCoding.seamKpmb(seamGroupCode))
                 .wasteRockTon(wasteRock)
                 .wasteRockM3(wasteRockM3)
+                .rockTonExact(rockTonExact)
                 .tonOriginalBeforeWaste(tonOriginalBeforeWaste)
                 .build();
     }
@@ -358,7 +363,7 @@ public class TripBaseCalculator {
         if (j >= coals.size()) return BigDecimal.ZERO;
         BigDecimal rockTon = BigDecimal.ZERO;
         try {
-            rockTon = calculate(twins.get(j)).getTotalTon();
+            rockTon = calculate(twins.get(j)).getRockTonExact();
         } catch (RuntimeException e) {
             // dòng đá lỗi (thiếu tỷ trọng...) tự báo lỗi ở chính chuyến của nó; không làm hỏng luôn dòng than
         }
@@ -577,7 +582,7 @@ public class TripBaseCalculator {
     /** AL5 — Tổng m3. */
     private BigDecimal computeTotalM3(TransportReportTrip trip, CargoType cargoType,
                                       BigDecimal model, BigDecimal tripCount, BigDecimal deduction,
-                                      BigDecimal weighed, BigDecimal density, boolean earth) {
+                                      BigDecimal weighed, BigDecimal density, boolean earth, int scale) {
         if (weighed.signum() > 0) {
             if (density.signum() == 0) {
                 throw missing(trip, "có Khối lượng qua cân nhưng Tỷ trọng bằng 0 nên không chia được");
@@ -596,9 +601,9 @@ public class TripBaseCalculator {
             // Chỉ phân loại ĐẤT mới trừ vơi ở bước m3; than trừ ở bước tấn.
             result = result.subtract(deduction);
         }
-        // dòng DaXit.NK: Tổng m3 = Trừ vơi (Đá thải m3) — không làm tròn 3 số lẻ để Đá thải (m3) của NKSXLĐ giữ nguyên (2026-12-24)
-        if (com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(trip)) return result.setScale(6, RoundingMode.HALF_UP);
-        return result.setScale(3, RoundingMode.HALF_UP);
+        // scale = 3 cho Tổng m3 (cột AL: ROUND(…, 3), kể cả dòng DaXit.NK — 2026-12-28 chủ dự án: "sửa lại số liệu theo Excel");
+        // scale = 6 chỉ để tính đá thải đem trừ khỏi than (xem rockTonExact)
+        return result.setScale(scale, RoundingMode.HALF_UP);
     }
 
     /** AM5 — Tổng KLVC (tấn). */

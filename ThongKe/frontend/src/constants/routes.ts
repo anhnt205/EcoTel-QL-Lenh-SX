@@ -89,6 +89,7 @@ export const ROUTES = {
     STD_DAT_CN: '/danh-muc/std-dat-cn',
     STD_DAT_SX: '/danh-muc/std-dat-sx-than-sx',
     AP_TRAC_DIA: '/danh-muc/ap-tracdia',
+    AP_TKM: '/danh-muc/ap-tkm',
     TTSL_XE: '/danh-muc/thuoc-tinh-san-luong-xe',
     TTSL_MAY: '/danh-muc/thuoc-tinh-san-luong-may',
   },

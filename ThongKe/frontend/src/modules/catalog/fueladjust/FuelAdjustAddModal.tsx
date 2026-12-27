@@ -23,42 +23,40 @@ import { matrixService, type MatrixCellUpsert, type MatrixGrid } from "../matrix
 import {
   AREA_GROUPS,
   FUEL_ADJUST_CLASSIFICATIONS,
-  MONTH_COUNT,
+  HSNL_SPEC,
   YEARLY_COL_LABEL,
   classificationKeyOf,
   expandRowKeys,
-  monthColumnKeyOf,
   productOf,
   rowKeyOf,
   yearlyColumnKeyOf,
   type AreaGroup,
   type FuelAdjustClassification,
+  type FuelAdjustSpec,
 } from "./fuelAdjustKeys";
 
-const CODE = "HS_DIEU_CHINH_NLDM";
-
-/** Cột của bảng nhập (cho nút Hiển thị cột / Hiển thị bảng): Chủng loại xe, Chất lượng, Phân loại, rồi MỖI nhóm khu vực chọn một khối "Hệ số" = HSNL điều chỉnh (năm) + Tháng 1–12 (giống bảng xem). */
+/** Cột của bảng nhập (cho nút Hiển thị cột / Hiển thị bảng): Chủng loại xe, Chất lượng, Phân loại, rồi MỖI nhóm khu vực chọn một khối "Hệ số" (giống bảng xem). Khoá cột số là `m1`, `m2`… theo `spec.values`. */
 const FA_KEY_COLS = ["vehicle", "rank", "cls"];
 const faKey = (a: AreaGroup, k: string) => `${a}.${k}`;
-const faAreaKeys = (a: AreaGroup): string[] => [faKey(a, "yearly"), ...Array.from({ length: MONTH_COUNT }, (_, i) => faKey(a, `m${i + 1}`))];
-const faColsFor = (areas: AreaGroup[]): LayoutColumn[] => {
+const faAreaKeys = (spec: FuelAdjustSpec, a: AreaGroup): string[] => [...(spec.yearly ? [faKey(a, "yearly")] : []), ...spec.values.map((_, i) => faKey(a, `m${i + 1}`))];
+const faColsFor = (spec: FuelAdjustSpec, areas: AreaGroup[]): LayoutColumn[] => {
   const multi = areas.length > 1;
   return [
     { key: "vehicle", label: "Chủng loại xe" },
     { key: "rank", label: "Chất lượng" },
     { key: "cls", label: "Phân loại" },
     ...areas.flatMap((a) => [
-      { key: faKey(a, "yearly"), label: multi ? `${YEARLY_COL_LABEL} — ${a}` : YEARLY_COL_LABEL },
-      ...Array.from({ length: MONTH_COUNT }, (_, i): LayoutColumn => ({ key: faKey(a, `m${i + 1}`), label: multi ? `Tháng ${i + 1} — ${a}` : `Tháng ${i + 1}` })),
+      ...(spec.yearly ? [{ key: faKey(a, "yearly"), label: multi ? `${YEARLY_COL_LABEL} — ${a}` : YEARLY_COL_LABEL }] : []),
+      ...spec.values.map((v, i): LayoutColumn => ({ key: faKey(a, `m${i + 1}`), label: multi ? `${v.label} — ${a}` : v.label })),
     ]),
   ];
 };
 /** Nhãn ngắn ở tiêu đề cột (đã nằm dưới tiêu đề khối "Hệ số - CS|KC"). */
-const faShortLabel = (key: string): string => {
+const faShortLabel = (spec: FuelAdjustSpec, key: string): string => {
   const k = key.split(".").pop() ?? key;
   if (k === "yearly") return YEARLY_COL_LABEL;
   const m = /^m(\d+)$/.exec(k);
-  return m ? `Tháng ${m[1]}` : "";
+  return m ? (spec.values[Number(m[1]) - 1]?.label ?? "") : "";
 };
 const FA_FLOOR: Record<string, number> = { vehicle: 170, rank: 110, cls: 130, yearly: 150 };
 
@@ -140,8 +138,8 @@ export type FuelAdjustModalMode = "create" | "editYear" | "copyYear";
 const currentYear = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 7 }, (_, i) => currentYear - 3 + i);
 
-const emptyMonths = (): string[] => Array.from({ length: MONTH_COUNT }, () => "");
-const emptyByArea = (): MonthsByArea => ({ CS: emptyMonths(), KC: emptyMonths() });
+const emptyValues = (n: number): string[] => Array.from({ length: n }, () => "");
+const emptyByArea = (n: number): MonthsByArea => ({ CS: emptyValues(n), KC: emptyValues(n) });
 
 /** Tách khoá dòng `<xe>_<chữ đầu hạng>_<DAT|Than>` về từng thành phần; null nếu không theo quy ước. */
 const parseRowKey = (key: string): { vehicleCode: string; rankCode: string; classification: FuelAdjustClassification } | null => {
@@ -150,7 +148,7 @@ const parseRowKey = (key: string): { vehicleCode: string; rankCode: string; clas
 };
 
 /**
- * Modal "Thêm mới / Sửa / Sao chép HS điều chỉnh NLDM" — bespoke cho danh mục HS điều chỉnh NLĐM (HS_DIEU_CHINH_NLDM), một trong các lưới dùng
+ * Modal "Thêm mới / Sửa / Sao chép" dùng chung cho HS điều chỉnh NLĐM và HSDML (khác nhau theo `spec`), đều là lưới dùng
  * chung (`MatrixDefinition`/`MatrixCell` qua `matrixService`, giống Năng suất xe): mỗi năm một phiên bản lưới. Chọn Năm, sau đó nhập hệ số cho từng
  * dòng (Chủng loại xe (NL) + Hạng + Phân loại) × 12 tháng — cột "HSNL điều chỉnh" tự tính TRUNG BÌNH 12 tháng, cập nhật ngay khi gõ.
  *
@@ -166,7 +164,9 @@ export function FuelAdjustAddModal({
   versions: sourceVersions,
   onClose,
   onSaved,
+  spec = HSNL_SPEC,
 }: {
+  spec?: FuelAdjustSpec;
   open: boolean;
   mode?: FuelAdjustModalMode;
   /** Các phiên bản (đủ lưới) của năm nguồn — dùng cho editYear / copyYear. */
@@ -175,6 +175,8 @@ export function FuelAdjustAddModal({
   onSaved: () => void;
 }) {
   const queryClient = useQueryClient();
+  const CODE = spec.code;
+  const nValues = spec.values.length;
   const [year, setYear] = useState(currentYear);
   const [versionId, setVersionId] = useState<number | null>(null);
   const [areaGroups, setAreaGroups] = useState<AreaGroup[]>(["CS"]);
@@ -194,16 +196,16 @@ export function FuelAdjustAddModal({
 
   const idRef = useRef(0);
   const nextId = () => ++idRef.current;
-  const blankRow = (): Row => ({ id: nextId(), vehicleCode: "", rankCode: "", classification: "", months: emptyByArea() });
+  const blankRow = (): Row => ({ id: nextId(), vehicleCode: "", rankCode: "", classification: "", months: emptyByArea(nValues) });
 
   /** Nạp bảng của một phiên bản vào các dòng của modal. */
   const loadGrid = (g: MatrixGrid) => {
     const list = [...g.rows].sort((a, b) => a.sortOrder - b.sortOrder).map((r): Row => {
       const p = parseRowKey(r.key);
-      const months = emptyByArea();
+      const months = emptyByArea(nValues);
       AREA_GROUPS.forEach(({ value: a }) =>
         months[a].forEach((_, i) => {
-          const v = g.cells?.[r.key]?.[monthColumnKeyOf(i + 1, a)];
+          const v = g.cells?.[r.key]?.[spec.values[i].columnKey(a)];
           if (v != null) months[a][i] = String(v);
         }),
       );
@@ -263,8 +265,8 @@ export function FuelAdjustAddModal({
   });
 
   // Hiển thị bảng do người dùng chọn (độ rộng cột, chiều cao hàng, ẩn/hiện cột) — như các bảng nhập khác
-  const faCols = useMemo(() => faColsFor(areaGroups), [areaGroups]);
-  const layout = useTableLayout<Row>("popup:fuel-adjust", faCols, rows, (r, k) => (k === "vehicle" ? r.vehicleCode : ""), (k) => FA_FLOOR[k.split(".").pop() ?? k] ?? 84, 48);
+  const faCols = useMemo(() => faColsFor(spec, areaGroups), [spec, areaGroups]);
+  const layout = useTableLayout<Row>(spec.layoutKey, faCols, rows, (r, k) => (k === "vehicle" ? r.vehicleCode : ""), (k) => FA_FLOOR[k.split(".").pop() ?? k] ?? (nValues === 1 ? 170 : 84), 48);
   // 2026-12-09: ô "Hiển thị cột" chuẩn (ColumnToggleButton) — 3 cột khoá/bắt buộc (Chủng loại xe, Chất lượng, Phân loại) KHÔNG cho ẩn;
   // chỉ ẩn được cột hệ số năm / các cột Tháng (ẩn không xoá dữ liệu; kiểm tra/lưu vẫn chạy mọi cột).
   const faHideable = useMemo(() => faCols.filter((c) => !FA_KEY_COLS.includes(c.key)), [faCols]);
@@ -312,11 +314,11 @@ export function FuelAdjustAddModal({
   // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx
   const draftValue = useMemo(() => ({ year, areaGroups, rows }), [year, areaGroups, rows]);
   const draft = useDraft(
-    "fuel-adjust-add",
+    spec.draftKey,
     draftValue,
     open && mode === "create",
     (v) => v.rows.every((r) => !r.vehicleCode && !r.rankCode && !r.classification && Object.values(r.months).every((m) => m.every((x) => !String(x ?? "").trim()))),
-    { title: "Thêm mới Hệ số điều chỉnh NLĐM" },
+    { title: `Thêm mới ${spec.noun}` },
     (d) => applyDraft(d),
   );
   /** Đổ nháp vào bảng (cấp lại id vì idRef khởi đầu từ 0 sau khi tải lại trang). */
@@ -363,7 +365,7 @@ export function FuelAdjustAddModal({
           r.months[a].forEach((m, mi) => {
             const raw = String(m ?? "").trim();
             if (raw && Number.isNaN(Number(raw.replace(",", "."))))
-              p.push({ keys: [faKey(a, `m${mi + 1}`)], msg: `Tháng ${mi + 1}${areaGroups.length > 1 ? ` — ${a}` : ""}: «${raw}» không phải số` });
+              p.push({ keys: [faKey(a, `m${mi + 1}`)], msg: `${spec.values[mi].label}${areaGroups.length > 1 ? ` — ${a}` : ""}: «${raw}» không phải số` });
           }),
         );
         return { id: String(r.id), n: i + 1, where: "", problems: p };
@@ -402,10 +404,10 @@ export function FuelAdjustAddModal({
       const clone: Row = { ...s, id: nextId(), months: Object.fromEntries(Object.entries(s.months).map(([a, m]) => [a, [...m]])) as Row["months"] };
       return [...prev.slice(0, at + 1), clone, ...prev.slice(at + 1)];
     });
-  const copyRowTo = (id: number, spec: string) => {
+  const copyRowTo = (id: number, rowSpec: string) => {
     const at = rows.findIndex((r) => r.id === id);
     if (at < 0) return;
-    const parsed = parseRowSpec(spec, at + 1, rows.length);
+    const parsed = parseRowSpec(rowSpec, at + 1, rows.length);
     if (!parsed.ok) return void toast.error(parsed.error);
     const want = new Set(parsed.targets.filter((n) => n <= rows.length));
     if (want.size === 0) return void toast.error(`Bảng chỉ có ${rows.length} dòng.`);
@@ -413,7 +415,7 @@ export function FuelAdjustAddModal({
     setRows((prev) =>
       prev.map((r, idx) => (want.has(idx + 1) ? { ...r, months: Object.fromEntries(Object.entries(src.months).map(([a, m]) => [a, [...m]])) as Row["months"] } : r)),
     );
-    toast.success(`Đã chép 12 tháng của dòng ${at + 1} sang ${want.size} dòng.`);
+    toast.success(`Đã chép ${spec.valuesNoun} của dòng ${at + 1} sang ${want.size} dòng.`);
   };
   const setRowField = (id: number, field: "vehicleCode" | "rankCode" | "classification", value: string) =>
     setRows((prev) => prev.map((r) => (r.id !== id ? r : { ...r, [field]: value })));
@@ -489,7 +491,7 @@ export function FuelAdjustAddModal({
     { key: "vehicleCode", label: "Chủng loại xe", type: "select", required: true, optionsPath: "/vehicle-fuel-classes" },
     { key: "rankCode", label: "Chất lượng", type: "select", required: true },
     { key: "classification", label: "Phân loại", type: "select", required: true, optionsPath: "/classifications" },
-    ...Array.from({ length: MONTH_COUNT }, (_, i): CatalogField => ({ key: `m${i + 1}`, label: `Tháng ${i + 1}`, type: "number" })),
+    ...spec.values.map((v, i): CatalogField => ({ key: `m${i + 1}`, label: v.label, type: "number" })),
   ];
   const quickOptions = {
     vehicleCode: vehicles.map((v) => ({ value: v.code, label: refLabel(v.code, v.name), alt: [v.name] })),
@@ -501,8 +503,8 @@ export function FuelAdjustAddModal({
       const untouched =
         prev.length === 1 && !prev[0].vehicleCode && !prev[0].rankCode && !prev[0].classification && !prev[0].rawKey && !hasValueIn(prev[0], "CS") && !hasValueIn(prev[0], "KC");
       const added: Row[] = list.map((v) => {
-        const months = emptyByArea();
-        months[areaGroups[0]] = Array.from({ length: MONTH_COUNT }, (_, i) => (v[`m${i + 1}`] ?? "").replace(",", "."));
+        const months = emptyByArea(nValues);
+        months[areaGroups[0]] = spec.values.map((_, i) => (v[`m${i + 1}`] ?? "").replace(",", "."));
         return { id: nextId(), vehicleCode: v.vehicleCode, rankCode: v.rankCode, classification: v.classification as FuelAdjustClassification, months };
       });
       return [...(untouched ? [] : prev), ...added];
@@ -512,10 +514,10 @@ export function FuelAdjustAddModal({
   const validate = (): string | null => {
     if (!isEdit) {
       const hasAnyValue = rows.some((r) => areaGroups.some((a) => hasValueIn(r, a)));
-      if (!hasAnyValue) return "Chưa nhập hệ số tháng nào.";
+      if (!hasAnyValue) return "Chưa nhập hệ số nào.";
     }
     if (mode === "copyYear" && allVersions.some((v) => (v.effectiveFrom ?? "").startsWith(`${year}-`)))
-      return `Năm ${year} đã có dữ liệu HS điều chỉnh NLĐM — chọn năm khác hoặc dùng Sửa.`;
+      return `Năm ${year} đã có dữ liệu ${spec.noun} — chọn năm khác hoặc dùng Sửa.`;
     return null;
   };
 
@@ -548,7 +550,7 @@ export function FuelAdjustAddModal({
         const existingVersion = mode === "create" ? allVersions.find((v) => v.effectiveFrom === effectiveFrom) : undefined;
         grid = existingVersion
           ? await matrixService.getGrid(CODE, existingVersion.versionId)
-          : await matrixService.createVersion(CODE, { effectiveFrom, effectiveTo, note: `HS điều chỉnh NLĐM năm ${year}`, copyCells: false });
+          : await matrixService.createVersion(CODE, { effectiveFrom, effectiveTo, note: `${spec.noun} năm ${year}`, copyCells: false });
       }
       const original = grid;
 
@@ -565,17 +567,17 @@ export function FuelAdjustAddModal({
         grid = await matrixService.addRows(CODE, grid.versionId, [...new Set(newRowKeys)].map((k) => ({ key: k, label: k })));
       }
 
-      // Cột mang cả tháng lẫn nhóm khu vực (QĐ-12): tạo 12 cột tháng + cột hệ số năm của mỗi nhóm có dữ liệu (hoặc đã có sẵn trong lưới).
+      // Cột mang cả cột số lẫn nhóm khu vực (QĐ-12): tạo các cột của mỗi nhóm có dữ liệu (hoặc đã có sẵn trong lưới).
       const existingColKeys = new Set(grid.cols.map((c) => c.key));
-      const activeAreas = AREA_GROUPS.map((a) => a.value).filter((a) => (areaGroups.includes(a) && rows.some((r) => hasValueIn(r, a))) || existingColKeys.has(yearlyColumnKeyOf(a)));
+      const activeAreas = AREA_GROUPS.map((a) => a.value).filter((a) => (areaGroups.includes(a) && rows.some((r) => hasValueIn(r, a))) || (spec.yearly ? existingColKeys.has(yearlyColumnKeyOf(a)) : spec.values.some((v) => existingColKeys.has(v.columnKey(a)))));
       const newCols: { key: string; label: string }[] = [];
       activeAreas.forEach((a) => {
-        Array.from({ length: MONTH_COUNT }, (_, i) => i + 1).forEach((m) => {
-          const k = monthColumnKeyOf(m, a);
-          if (!existingColKeys.has(k)) newCols.push({ key: k, label: `Tháng ${m} — ${a}` });
+        spec.values.forEach((v) => {
+          const k = v.columnKey(a);
+          if (!existingColKeys.has(k)) newCols.push({ key: k, label: `${v.label} — ${a}` });
         });
         const yk = yearlyColumnKeyOf(a);
-        if (!existingColKeys.has(yk)) newCols.push({ key: yk, label: `${YEARLY_COL_LABEL} — ${a}` });
+        if (spec.yearly && !existingColKeys.has(yk)) newCols.push({ key: yk, label: `${YEARLY_COL_LABEL} — ${a}` });
       });
       if (newCols.length > 0) grid = await matrixService.addCols(CODE, grid.versionId, newCols);
 
@@ -584,12 +586,13 @@ export function FuelAdjustAddModal({
         const rowKey = keyOf(r);
         for (const a of activeAreas) {
           r.months[a].forEach((m, i) => {
-            const colKey = monthColumnKeyOf(i + 1, a);
+            const colKey = spec.values[i].columnKey(a);
             const raw = m.trim();
             const num = raw ? Number(raw.replace(",", ".")) : NaN;
             if (raw && !Number.isNaN(num)) cellPayload.push({ rowKey, colKey, value: num });
             else if (isEdit && original.cells?.[rowKey]?.[colKey] != null) cellPayload.push({ rowKey, colKey, value: null });
           });
+          if (!spec.yearly) continue;
           const yk = yearlyColumnKeyOf(a);
           const year12 = productOf(r.months[a]); // cột lưu numeric(19,6); màn xem tính lại từ 12 tháng nên không lệch
           if (year12 !== null) cellPayload.push({ rowKey, colKey: yk, value: Number(year12) });
@@ -600,7 +603,7 @@ export function FuelAdjustAddModal({
         await matrixService.saveCells(CODE, grid.versionId, cellPayload);
       }
 
-      toast.success(`Đã lưu ${rows.length} dòng HS điều chỉnh NLĐM.`);
+      toast.success(`Đã lưu ${rows.length} dòng ${spec.noun}.`);
       if (mode === "create") draft.clear();
       onSaved();
       onClose();
@@ -612,12 +615,8 @@ export function FuelAdjustAddModal({
     }
   };
 
-  const title = isEdit ? "Sửa HS điều chỉnh NLDM" : mode === "copyYear" ? "Sao chép HS điều chỉnh NLDM" : "Thêm mới HS điều chỉnh NLDM";
-  const subtitle = isEdit
-    ? "Sửa hệ số từng tháng của các dòng đã có (không thêm/bớt dòng). Hệ số năm tự động cập nhật (tích các tháng)."
-    : mode === "copyYear"
-      ? "Chọn năm đích, chỉnh lại nếu cần rồi lưu — bảng sẽ được tạo mới cho năm đó."
-      : "Chọn năm và nhóm khu vực, sau đó nhập hệ số cho từng tháng. Hệ số năm được hệ thống tự động cập nhật (tích các tháng).";
+  const title = `${isEdit ? "Sửa" : mode === "copyYear" ? "Sao chép" : "Thêm mới"} ${spec.modalNoun}`;
+  const subtitle = isEdit ? spec.editHint : mode === "copyYear" ? "Chọn năm đích, chỉnh lại nếu cần rồi lưu — bảng sẽ được tạo mới cho năm đó." : spec.createHint;
 
   const vehicleOptions = (current: string) =>
     current && !vehicles.some((v) => v.code === current) ? [{ id: -1, code: current, name: "" }, ...vehicles] : vehicles;
@@ -711,7 +710,7 @@ export function FuelAdjustAddModal({
               </button>
             )}
             {mode === "create" && (
-              <button className="btn" type="button" style={{ margin: 0 }} onClick={() => setQuickOpen(true)} title="Chụp ảnh bảng / chọn file Excel — tự tách xe, chất lượng, phân loại và 12 tháng">
+              <button className="btn" type="button" style={{ margin: 0 }} onClick={() => setQuickOpen(true)} title={spec.quickTitle}>
                 <DIcon name="upload" /> Nhập liệu thông minh (Ảnh/Excel)
               </button>
             )}
@@ -742,7 +741,7 @@ export function FuelAdjustAddModal({
                     Chủng loại xe (NL) + Chất lượng + Phân loại
                   </th>
                   {areaGroups.map((a) => (
-                    <th key={a} colSpan={Math.max(1, shownIn(faAreaKeys(a)))} hidden={shownIn(faAreaKeys(a)) === 0} className="fa-group">
+                    <th key={a} colSpan={Math.max(1, shownIn(faAreaKeys(spec, a)))} hidden={shownIn(faAreaKeys(spec, a)) === 0} className="fa-group">
                       {areaGroups.length > 1 ? `Hệ số - ${a}` : "Hệ số"}
                     </th>
                   ))}
@@ -758,7 +757,7 @@ export function FuelAdjustAddModal({
                         className={`fa-sub${isKey ? "" : " fa-center"}${c.key.endsWith(".yearly") ? " fa-yearly" : ""}`}
                         style={{ position: "relative" }}
                       >
-                        <ThHead label={<>{isKey ? c.label : faShortLabel(c.key)}</>} center={!isKey}>
+                        <ThHead label={<>{isKey ? c.label : faShortLabel(spec, c.key)}</>} center={!isKey}>
                         <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={tableWrapRef} />
                         {(isKey || monthOf(c.key)) && (
                           <ColumnFillMenu
@@ -857,7 +856,7 @@ export function FuelAdjustAddModal({
                         const year12 = productOf(r.months[a]);
                         return (
                           <Fragment key={a}>
-                            <td hidden={hid(faKey(a, "yearly"))} className="fa-avg">{year12 ?? ""}</td>
+                            {spec.yearly && <td hidden={hid(faKey(a, "yearly"))} className="fa-avg">{year12 ?? ""}</td>}
                             {r.months[a].map((m, mi) => (
                               <td key={mi} {...cell(faKey(a, `m${mi + 1}`), hid(faKey(a, `m${mi + 1}`)))}>
                                 <input
@@ -899,7 +898,7 @@ export function FuelAdjustAddModal({
           prepare={expandRowKeys}
         fields={quickFields}
         options={quickOptions}
-        nounPhrase="hệ số điều chỉnh NLĐM"
+        nounPhrase={spec.noun}
         ignoreExtra
         onOptionsChanged={() => {
           void queryClient.invalidateQueries({ queryKey: ["vehicle-fuel-classes-options"] });

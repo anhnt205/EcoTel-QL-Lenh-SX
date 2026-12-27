@@ -64,10 +64,6 @@ public class FuelNormFactorRequest {
 
     @NotNull(message = "Hệ số là bắt buộc")
     BigDecimal factor;
-    /** HSDML: hệ số CS ({@code factor} là KC). */
-    BigDecimal factorCs;
-    String classification;
-    String rankLetter;
 
     String note;
 }

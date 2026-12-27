@@ -129,8 +129,8 @@ class TripBaseCalculatorRockDeductionTest {
         r.getTrips().forEach(t -> t.setTotalRouteDistanceKm(3.333));
 
         TripBaseResult rock = calculator().calculate(r.getTrips().get(1));
-        assertThat(rock.getTotalTon()).isEqualByComparingTo("45.854032");
-        assertThat(rock.getTotalTkm()).isEqualByComparingTo("152.8315"); // 45.854032 × 3,333 = 152.83148866
+        assertThat(rock.getTotalTon()).isEqualByComparingTo("45.854"); // Tổng m3 làm tròn 3 số (cột AL, 2026-12-28)
+        assertThat(rock.getTotalTkm()).isEqualByComparingTo("152.8314"); // 45.854 × 3,333 = 152.831382
     }
 
     @Test
@@ -155,8 +155,8 @@ class TripBaseCalculatorRockDeductionTest {
 
         assertThat(calc.autoRockDeduction(r.getTrips().get(1))).isEqualByComparingTo("22.927016"); // không làm tròn 3 số lẻ (2026-12-24)
         TripBaseResult rock = calc.calculate(r.getTrips().get(1));
-        assertThat(rock.getTotalM3()).isEqualByComparingTo("22.927016"); // không làm tròn 3 số lẻ (2026-12-24)
-        assertThat(rock.getTotalTon()).isEqualByComparingTo("45.854032"); // × tỷ trọng DaXit (2 trong test)
+        assertThat(rock.getTotalM3()).isEqualByComparingTo("22.927"); // Tổng m3 làm tròn 3 số như cột AL (2026-12-28)
+        assertThat(rock.getTotalTon()).isEqualByComparingTo("45.854"); // × tỷ trọng DaXit (2 trong test)
         TripBaseResult coal = calc.calculate(r.getTrips().get(0));
         assertThat(coal.getWasteRockTon()).isEqualByComparingTo("45.854032");
         assertThat(coal.getTotalTon()).isEqualByComparingTo("554.145968");

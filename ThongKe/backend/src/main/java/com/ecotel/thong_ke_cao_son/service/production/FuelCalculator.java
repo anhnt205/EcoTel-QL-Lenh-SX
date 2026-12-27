@@ -46,6 +46,7 @@ public class FuelCalculator {
     private static final String MATRIX_DMNL = "DMNL";
     private static final String MATRIX_NANG_SUAT = "NANG_SUAT_XE";
     private static final String MATRIX_HS_DIEU_CHINH = "HS_DIEU_CHINH_NLDM";
+    private static final String MATRIX_HSDML = "HSDML";
 
     private static final BigDecimal THOUSAND = new BigDecimal("1000");
     private static final BigDecimal MAX_DISTANCE_FOR_PRODUCTIVITY = new BigDecimal("8");
@@ -175,10 +176,14 @@ public class FuelCalculator {
         BigDecimal ec = adjustmentFactor(grids.get(MATRIX_HS_DIEU_CHINH), vehicle, rankAtDay,
                 classification, areaGroup, base, trip, warnings);
         out.adjustmentFactor(ec);
-        out.hsdmlFactor(factors.hsdml(ProductionKeys.fuelAdjustRowKey(
-                        vehicle.getFuelClass() != null ? vehicle.getFuelClass().getCode() : null,
-                        vehicleRankCode(vehicle, rankAtDay), classification),
-                ProductionKeys.areaGroup(areaGroup, null), YearMonth.from(base.getProductionDate())));
+        // HSDML: lưới theo năm "HSDML" — cùng khoá dòng với HS điều chỉnh NLĐM, cột theo nhóm khu vực; chưa khai thì để trống
+        MatrixGridResponse hsdml = grids.get(MATRIX_HSDML);
+        if (hsdml != null) {
+            out.hsdmlFactor(cell(hsdml, ProductionKeys.fuelAdjustRowKey(
+                            vehicle.getFuelClass() != null ? vehicle.getFuelClass().getCode() : null,
+                            vehicleRankCode(vehicle, rankAtDay), classification),
+                    "HS." + ProductionKeys.areaGroup(areaGroup, null)));
+        }
         if (ec != null) {
             out.currentNorm(scale(bp.multiply(ec)));
         }

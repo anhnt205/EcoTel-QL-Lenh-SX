@@ -6,13 +6,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.YearMonth;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Cụm cột nhiên liệu sau cột Trắc địa (2026-12-28) — đúng cột EB, ED, EE, EG, EH, EI và bảng HSDML (EF) của sheet tinh toan. */
+/** Cụm cột nhiên liệu sau cột Trắc địa (2026-12-28) — đúng cột EB, ED, EE, EG, EH, EI và hệ số HSDML (EF) của sheet tinh toan. */
 class NormReconciliationColumnsTest {
 
     private static ProductionReportRowResponse fill(String product, String totalTkm, String surveyTkm) {
@@ -50,17 +47,5 @@ class NormReconciliationColumnsTest {
         assertThat(row.getNldmQd1298()).isNull();
         assertThat(row.getNldmAdjustDelta()).isNull();
         assertThat(row.getFuelNormReduced()).isEqualByComparingTo("294");
-    }
-
-    @Test
-    @DisplayName("HSDML tra theo khoá xe_hạng_phân loại, đúng nhóm KC/CS và đúng thời gian; chưa khai thì null")
-    void lookup() {
-        FuelNormFactorSet set = FuelNormFactorSet.empty().withHsdml(List.of(new FuelNormFactorSet.Hsdml("CAT773E_C_DAT",
-                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 1), new BigDecimal("1.1"), new BigDecimal("1.2"))));
-        String key = ProductionKeys.fuelAdjustRowKey("CAT773E", "C1", "DAT");
-        assertThat(set.hsdml(key, "KC", YearMonth.of(2026, 11))).isEqualByComparingTo("1.1");
-        assertThat(set.hsdml(key, "CS", YearMonth.of(2026, 12))).isEqualByComparingTo("1.2");
-        assertThat(set.hsdml(key, "CS", YearMonth.of(2027, 1))).isNull();
-        assertThat(set.hsdml("CAT777_A_DAT", "CS", YearMonth.of(2026, 11))).isNull();
     }
 }
