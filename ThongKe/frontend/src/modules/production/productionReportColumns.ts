@@ -280,8 +280,9 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
  * Cột CỘNG DỒN được — khi nhóm dòng (kéo tiêu đề cột lên thanh nhóm, 2026-12-05) dòng nhóm hiện TỔNG của các cột này.
  * Cột tỷ lệ / hệ số / định mức / cung độ (Tỷ trọng, Mô hình, HSTĐ, ĐMNL, Cung độ…) cộng lại vô nghĩa nên để trống.
  */
-/** Dòng tổng (dòng nhóm) hiện 1 chữ số thập phân cho 3 cột này; từng dòng giữ nguyên số lẻ (2026-12-24, chủ dự án: "Chỉ dòng tổng"). */
-export const TOTAL_ROUND1_KEYS: ReadonlySet<string> = new Set(["totalM3", "totalTon", "totalTkm"]);
+/** Dòng tổng (dòng nhóm) hiện 1 chữ số thập phân cho 2 cột này; từng dòng giữ nguyên số lẻ (2026-12-24, chủ dự án: "Chỉ dòng tổng").
+ *  Tổng Tkm tách riêng: hiện 2 chữ số ở mọi dòng (2026-12-28, chủ dự án: "hiển thị 2 số thập phân"). */
+export const TOTAL_ROUND1_KEYS: ReadonlySet<string> = new Set(["totalM3", "totalTon"]);
 
 export const SUM_COLUMN_KEYS: ReadonlySet<string> = new Set([
   "tripCount",
@@ -323,9 +324,9 @@ export const SUM_COLUMN_KEYS: ReadonlySet<string> = new Set([
 /**
  * Cột số liệu cộng dồn hiển thị TỐI ĐA 2 chữ số thập phân (2026-12-26, chủ dự án: "làm tròn 2 chữ số thập phân … hiển thị là làm tròn
  * còn vẫn lấy số gốc tính"). Chỉ đổi cách HIỂN THỊ: giá trị gốc, tổng và file Excel vẫn dùng số đầy đủ.
- * Giữ nguyên các cột chủ dự án đã chốt riêng ngày 2026-12-24: Trừ vơi, Đá thải (m3) (không làm tròn), Tổng m3/KLVC/Tkm (từng dòng giữ nguyên) và Tổng km vận chuyển (luôn đủ 3 số lẻ, có test).
+ * Giữ nguyên các cột chủ dự án đã chốt riêng ngày 2026-12-24: Trừ vơi, Đá thải (m3) (không làm tròn), Tổng m3/KLVC (từng dòng giữ nguyên) và Tổng km vận chuyển (luôn đủ 3 số lẻ, có test).
  */
-const KEEP_PRECISION_KEYS: ReadonlySet<string> = new Set(["deductionAmount", "wasteRockM3", "totalM3", "totalTon", "totalTkm", "totalKmTransport"]);
+const KEEP_PRECISION_KEYS: ReadonlySet<string> = new Set(["deductionAmount", "wasteRockM3", "totalM3", "totalTon", "totalKmTransport"]);
 for (const c of ALL_REPORT_COLUMNS) {
   if (SUM_COLUMN_KEYS.has(c.key) && !KEEP_PRECISION_KEYS.has(c.key) && (c.scale ?? 0) > 2) {
     c.scale = 2;

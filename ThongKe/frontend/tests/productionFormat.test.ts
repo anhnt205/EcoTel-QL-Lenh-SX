@@ -14,12 +14,16 @@ describe("formatCell — không bù số 0 cuối", () => {
 });
 
 // 2026-12-24 — chủ dự án: "cả 3 m3, tấn, tkm làm tròn 1 chữ số thập phân", "Chỉ dòng tổng"; Trừ vơi / Đá thải (m3) không làm tròn
-describe("dòng tổng m3 / tấn / Tkm 1 chữ số thập phân, từng dòng giữ nguyên", () => {
-  it("chỉ 3 cột Tổng m3 / Tổng KLVC / Tổng Tkm làm tròn 1 ở dòng tổng", () => {
-    expect([...TOTAL_ROUND1_KEYS].sort()).toEqual(["totalM3", "totalTkm", "totalTon"]);
+describe("dòng tổng m3 / tấn 1 chữ số thập phân; Tổng Tkm 2 chữ số", () => {
+  it("chỉ 2 cột Tổng m3 / Tổng KLVC làm tròn 1 ở dòng tổng", () => {
+    expect([...TOTAL_ROUND1_KEYS].sort()).toEqual(["totalM3", "totalTon"]);
+  });
+  // 2026-12-28 — chủ dự án: "hiển thị 2 số thập phân" (cột Tổng Tkm)
+  it("Tổng Tkm hiện tối đa 2 chữ số thập phân", () => {
     const tkm = ALL_REPORT_COLUMNS.find((c) => c.key === "totalTkm")!;
-    expect(formatCell(44562.6373, { ...tkm, scale: 1 })).toBe("44.562,6");
-    expect(formatCell(44562.6373, tkm)).toBe("44.562,6373"); // từng dòng: 4 chữ số như cũ
+    expect(formatCell(34.5444, tkm)).toBe("34,54");
+    expect(formatCell(69.0888, tkm)).toBe("69,09");
+    expect(formatCell(44562.6373, tkm)).toBe("44.562,64");
   });
   it("Trừ vơi và Đá thải (m3) hiện đủ 6 chữ số thập phân", () => {
     const ded = ALL_REPORT_COLUMNS.find((c) => c.key === "deductionAmount")!;

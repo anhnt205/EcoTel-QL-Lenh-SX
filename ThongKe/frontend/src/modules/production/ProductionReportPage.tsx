@@ -284,7 +284,7 @@ export default function ProductionReportPage() {
             for (const l of row.getLeafRows()) { tkm += l.original.totalTkm ?? 0; ton += l.original.totalTon ?? 0; }
             return <span className="tabular-nums font-semibold">{formatCell(avgDistance(tkm, ton), c)}</span>;
           }
-          // dòng tổng (dòng nhóm): Tổng m3 / Tổng KLVC (tấn) / Tổng Tkm làm tròn 1 chữ số thập phân, từng dòng giữ nguyên (2026-12-24, chủ dự án: "cả 3 m3, tấn, tkm làm tròn 1 chữ số thập phân", "Chỉ dòng tổng")
+          // dòng tổng (dòng nhóm): Tổng m3 / Tổng KLVC (tấn) làm tròn 1 chữ số thập phân, từng dòng giữ nguyên (2026-12-24, chủ dự án: "Chỉ dòng tổng"); Tổng Tkm theo cột (2 chữ số, 2026-12-28)
           const totalCol = TOTAL_ROUND1_KEYS.has(c.key) ? { ...c, scale: 1 } : c;
           return SUM_COLUMN_KEYS.has(c.key) ? <span className="tabular-nums font-semibold">{formatCell(getValue(), totalCol)}</span> : null;
         },
