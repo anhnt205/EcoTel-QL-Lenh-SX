@@ -197,12 +197,11 @@ public class FuelCalculator {
     }
 
     /**
-     * EC5 — HS điều chỉnh NLĐM.
+     * EC5 — HSNL điều chỉnh (năm), đúng bảng tính: {@code BQ5 = BP5 × EC5} với {@code FY5 = GA5*GC5*…*GW5}.
      *
-     * <p>Khoá DÒNG {@code EA5 = <Chủng loại xe (NL)>_<chữ đầu Hạng xe>_<Phân
-     * loại>}; khoá CỘT {@code T<tháng>.<nhóm khu vực>} (QĐ-12) — bảng có 12
-     * tháng × 2 nhóm, nên phải chọn cột theo THÁNG của ngày sản xuất chứ
-     * không chỉ theo khu vực như trước.
+     * <p>Khoá DÒNG {@code EA5 = <Chủng loại xe (NL)>_<chữ đầu Hạng xe>_<Phân loại>}. Hệ số = TÍCH 12 cột tháng
+     * {@code T<tháng>.<nhóm khu vực>} của nhóm khu vực chuyến đó, KHÔNG làm tròn (chủ dự án 2026-12-28) — không còn
+     * lấy riêng tháng của ngày sản xuất. Ô tháng trống coi như × 1 (giống màn nhập); cả 12 tháng trống → chưa tính được.
      */
     private BigDecimal adjustmentFactor(MatrixGridResponse grid, Device vehicle, com.ecotel.thong_ke_cao_son.model.VehicleRank rankAtDay,
                                         String classification, String areaGroup,
@@ -212,13 +211,18 @@ public class FuelCalculator {
         String rowKey = ProductionKeys.fuelAdjustRowKey(
                 vehicle.getFuelClass() != null ? vehicle.getFuelClass().getCode() : null,
                 vehicleRankCode(vehicle, rankAtDay), classification);
-        String colKey = ProductionKeys.fuelAdjustColumnKey(base.getProductionDate(), areaGroup);
-        BigDecimal value = cell(grid, rowKey, colKey);
-        if (value == null) {
-            warnings.add("Chuyến id=" + trip.getId() + ": lưới HS điều chỉnh NLĐM chưa có ô ["
-                    + rowKey + " × " + colKey + "] nên chưa tính được NLĐM hiện hành.");
+        BigDecimal product = null;
+        for (int month = 1; month <= 12; month++) {
+            BigDecimal value = cell(grid, rowKey,
+                    ProductionKeys.fuelAdjustColumnKey(java.time.LocalDate.of(2000, month, 1), areaGroup));
+            if (value != null) product = product == null ? value : product.multiply(value);
         }
-        return value;
+        if (product == null) {
+            warnings.add("Chuyến id=" + trip.getId() + ": lưới HS điều chỉnh NLĐM chưa có dòng [" + rowKey
+                    + "] cho nhóm khu vực " + ProductionKeys.areaGroup(areaGroup, null) + " nên chưa tính được NLĐM hiện hành.");
+            return null;
+        }
+        return product.stripTrailingZeros();
     }
 
     /**

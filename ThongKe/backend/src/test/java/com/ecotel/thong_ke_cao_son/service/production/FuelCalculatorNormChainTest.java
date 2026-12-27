@@ -120,6 +120,26 @@ class FuelCalculatorNormChainTest {
     }
 
     @Test
+    @DisplayName("HSNL năm (2026-12-28) = tích 12 tháng của nhóm khu vực, không làm tròn — không lấy riêng tháng của chuyến")
+    void adjustmentIsProductOfAllMonths() {
+        Map<String, BigDecimal> months = new java.util.HashMap<>();
+        for (int m = 1; m <= 12; m++) months.put("T" + m + ".KC", BigDecimal.ONE);
+        months.put("T4.KC", new BigDecimal("0.950000"));
+        months.put("T5.KC", new BigDecimal("0.940000"));
+        months.put("T4.CS", new BigDecimal("0.500000")); // nhóm khu vực khác, không được lẫn vào
+        String rowKey = ProductionKeys.fuelAdjustRowKey("CAT777D", "A", "DAT");
+        MatrixGridResponse factors = MatrixGridResponse.builder().cells(Map.of(rowKey, months)).build();
+        TripBaseResult base = TripBaseResult.builder().acceptanceProduct("Dat_SX")
+                .productionDate(LocalDate.of(2026, 11, 5)).totalTkm(new BigDecimal("2000")).build();
+
+        FuelResult r = new FuelCalculator(factorService).calculate(trip(vehicle("906", "CAT777D", 1L, "A", null), "Nomin.", "KC", 3.0),
+                base, Map.of("DMNL", grid("CAT777D.DAT", "3"), "HS_DIEU_CHINH_NLDM", factors), new FuelNormFactorSet(List.of()));
+
+        assertThat(r.getAdjustmentFactor()).isEqualByComparingTo("0.893");
+        assertThat(r.getCurrentNorm()).isEqualByComparingTo("178.6"); // 200 × 0,893
+    }
+
+    @Test
     @DisplayName("danh mục TRỐNG: ĐMNL không đổi (hệ số 1), BSNL = 0; tiêu hao = 2000 × 100 / 1000")
     void emptyCatalogs() {
         FuelResult r = run(trip(vehicle("906", "CAT777D", 1L, "A", "CaiToa"), "Nomin.", "KC", 3.0),
