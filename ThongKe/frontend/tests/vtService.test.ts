@@ -23,7 +23,7 @@ describe("ca xe phục vụ của biên bản nhiên liệu PXVT", () => {
     expect(get(12, VT_SERVICE_COL)).toBe(1);
     expect(get(12, 5)).toBe(3); // cung độ đất dòng Cộng = Tkm ÷ tấn
     const note = model.cells.find((c) => c[3] === "f" && String(c[4]).includes("ca xe phục vụ"))!;
-    expect(get(note[0], note[1])).toBe("Ghi chú: Trong tháng có: 1 ca xe phục vụ");
+    expect(get(note[0], note[1])).toBe("Ghi chú: Trong tháng có: 01 ca xe phục vụ");
   });
 
   it("cột nhập chỉ hiện khi nhập liệu, không in", () => {

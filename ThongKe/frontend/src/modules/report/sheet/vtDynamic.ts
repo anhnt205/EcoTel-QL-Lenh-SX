@@ -145,7 +145,7 @@ export function buildVtModel(tpl: SheetModel, spec: VtSpec, groups: RowGroup[], 
     if (r <= spec.totalRow) continue;
     // "Ghi chú: Trong tháng có: N ca xe phục vụ" — N cộng theo cột nhập
     if (kind === "t" && /ca xe phục vụ/i.test(String(val))) {
-      cells.push([r + delta, col, st, "f", `"Ghi chú: Trong tháng có: "&${sum("AT")}&" ca xe phục vụ"`]);
+      cells.push([r + delta, col, st, "f", `"Ghi chú: Trong tháng có: "&IF(${sum("AT")}<10,"0","")&${sum("AT")}&" ca xe phục vụ"`]);
       continue;
     }
     cells.push(kind === "f" ? [r + delta, col, st, "f", remap(String(val), shift)] : kind === undefined ? [r + delta, col, st] : [r + delta, col, st, kind, val]);
