@@ -108,11 +108,11 @@ export function pxvt04Layout(): Pxvt04Layout {
 }
 
 export interface Pxvt04Row {
-  kind: "vehicle" | "sum" | "total" | "type";
+  kind: "vehicle" | "type";
   no: string;
-  /** cột "Số hiệu xe" (dòng Cộng: để "Cộng:") */
+  /** cột "Số hiệu xe" (dòng chủng loại để trống) */
   label: string;
-  /** cột "Chủng loại xe" (dòng Tổng / từng chủng loại xe) */
+  /** cột "Chủng loại xe" */
   type: string;
   cells: (number | null)[];
 }
@@ -194,9 +194,7 @@ export function buildPxvt04(
   const caOf = (names: string[]) => (shifts ? names.reduce((s, v) => s + (shifts.get(v) ?? 0), 0) : null);
   const rows: Pxvt04Row[] = vehicles.map(([v, e], i) => ({ kind: "vehicle", no: String(i + 1), label: v, type: e.type, cells: cellsOf(accumulate(e.lines, measures), layout, caOf([v])) }));
   if (!rows.length) return { layout, rows };
-  const all = cellsOf(accumulate(lines, measures), layout, caOf(vehicles.map(([v]) => v)));
-  rows.push({ kind: "sum", no: "", label: "Cộng:", type: "", cells: all });
-  rows.push({ kind: "total", no: "", label: "", type: "Tổng", cells: all });
+  // chủ dự án bỏ hàng "Cộng:" và "Tổng" (2026-12-28): dưới danh sách xe chỉ còn dòng từng chủng loại
   const byType = new Map<string, CrossLine[]>();
   // như hàm UNIQUE của Excel: chủng loại theo thứ tự xuất hiện trong danh sách xe
   for (const [, e] of vehicles) if (!byType.has(e.type)) byType.set(e.type, []);

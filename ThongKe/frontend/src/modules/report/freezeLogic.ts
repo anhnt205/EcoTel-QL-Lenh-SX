@@ -75,6 +75,14 @@ export function frozenRowCount(rows: FreezeRows, headRows: number, totalRows: nu
   return Math.min(totalRows, rows === "head" ? headRows : rows);
 }
 
+/**
+ * Giá trị top / left cho ô dính. {@code offset} = vị trí ô so với mép bảng; trình duyệt tính top / left từ mép trong phần đệm (padding) của
+ * khung cuộn nên phải trừ phần đệm — không trừ thì còn một dải hở phía trên tiêu đề, số cuộn qua lộ ra (2026-12-28, biểu 4a).
+ */
+export function stickyInset(offset: number, framePadding: number): number {
+  return offset - framePadding;
+}
+
 // ── phần chạy trên DOM ────────────────────────────────────────────────────────────────────────────────────────────
 
 const PROPS = ["position", "top", "left", "zIndex", "backgroundColor"] as const;
@@ -157,6 +165,10 @@ export function applyFreeze(root: HTMLElement, s: FreezeSetting) {
   const tRect = table.getBoundingClientRect();
   const cssW = parseFloat(getComputedStyle(table).width) || tRect.width || 1;
   const z = tRect.width / cssW || 1;
+  const fs = getComputedStyle(frame);
+  const fz = frame.getBoundingClientRect().width / frame.offsetWidth || 1;
+  const padTop = ((parseFloat(fs.paddingTop) || 0) * fz) / z;
+  const padLeft = ((parseFloat(fs.paddingLeft) || 0) * fz) / z;
   const plan: { el: HTMLElement; top?: number; left?: number }[] = [];
   cells.forEach((line, r) =>
     line.forEach((el, i) => {
@@ -165,8 +177,8 @@ export function applyFreeze(root: HTMLElement, s: FreezeSetting) {
       const rect = el.getBoundingClientRect();
       plan.push({
         el,
-        top: role.top ? (rect.top - tRect.top) / z : undefined,
-        left: role.left ? (rect.left - tRect.left) / z : undefined,
+        top: role.top ? stickyInset((rect.top - tRect.top) / z, padTop) : undefined,
+        left: role.left ? stickyInset((rect.left - tRect.left) / z, padLeft) : undefined,
       });
     }),
   );

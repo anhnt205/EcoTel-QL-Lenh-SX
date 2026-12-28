@@ -55,7 +55,6 @@ async function exportPxvt04(layout: Pxvt04Layout, rows: Pxvt04Row[], specId: str
     }
   for (const row of rows) {
     const r = ws.addRow([row.no, row.label, row.type, ...row.cells]);
-    if (row.kind === "sum") ws.mergeCells(r.number, 1, r.number, 2);
     for (let c = 1; c <= n; c++) {
       const cell = r.getCell(c);
       cell.border = border;
@@ -164,14 +163,8 @@ export default function Pxvt04Paper({ specId, defaultUnit = "" }: { specId: stri
                 )}
                 {body.map((r, i) => (
                   <tr key={i} className={r.kind === "vehicle" ? "" : "font-bold"}>
-                    {r.kind === "sum" ? (
-                      <td colSpan={2} className={`${TD} text-center`}>{r.label}</td>
-                    ) : (
-                      <>
-                        <td className={`${TD} text-center`}>{r.no}</td>
-                        <td className={TD}>{r.label}</td>
-                      </>
-                    )}
+                    <td className={`${TD} text-center`}>{r.no}</td>
+                    <td className={TD}>{r.label}</td>
                     <td className={TD}>{r.type}</td>
                     {r.cells.map((_, j) => <td key={j} className={`${TD} text-right tabular-nums`}>{fmt(r, j)}</td>)}
                   </tr>

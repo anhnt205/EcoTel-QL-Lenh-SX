@@ -20,7 +20,7 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
     expect(l.heads.slice(-3).map((h) => [h.text, h.rs])).toEqual([["Tổng Tkm", 3], ["Cung độ BQ (km)", 3], ["Ca xe", 3]]);
   });
 
-  it("mỗi số xe một dòng phẳng; Cộng:, Tổng và từng chủng loại xe ở dưới; số TĐ dùng độ đo surveyM3/Ton/Tkm", () => {
+  it("mỗi số xe một dòng phẳng; dưới chỉ còn từng chủng loại xe (không có Cộng:, Tổng); số TĐ dùng độ đo surveyM3/Ton/Tkm", () => {
     for (const [id, m] of [["KT-04A", ["totalM3", "totalTon", "totalTkm"]], ["04B", ["surveyM3", "surveyTon", "surveyTkm"]]] as const) {
       const s = KT_SPECS[id];
       expect(s.measures).toEqual(m);
@@ -38,16 +38,16 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
       const { layout, rows } = buildPxvt04(lines, m as unknown as [string, string, string]);
       expect(rows.map((r) => [r.kind, r.no, r.label, r.type])).toEqual([
         ["vehicle", "1", "CAT-106", "CAT773E_C"], ["vehicle", "2", "CAT-107", "CAT773E_C"], ["vehicle", "3", "CAT-120", "CAT777E_C"],
-        ["sum", "", "Cộng:", ""], ["total", "", "", "Tổng"], ["type", "", "", "CAT773E_C"], ["type", "", "", "CAT777E_C"],
+        ["type", "", "", "CAT773E_C"], ["type", "", "", "CAT777E_C"],
       ]);
       const idx = (key: string, measure?: string) => layout.cols.findIndex((c) => c.key === key && c.measure === measure);
       const v106 = rows[0].cells;
       expect([v106[idx("Dat HSB", "m3")], v106[idx("PCMB", "m3")], v106[idx("tongdat", "m3")]]).toEqual([10, 5, 15]);
-      const tot = rows[4].cells;
-      expect([tot[idx("tongdat", "m3")], tot[idx("ThanSX", "ton")], tot[idx("tongtkm")]]).toEqual([115, 70, 1450]);
-      expect(tot[idx("cungdo")]).toBeCloseTo(1450 / 369, 6);
-      expect(tot[idx("caxe")]).toBeNull();
-      expect(rows[3].cells).toEqual(rows[4].cells);
+      const [cat773, cat777] = [rows[3].cells, rows[4].cells];
+      expect([cat773[idx("tongdat", "m3")], cat773[idx("tongtkm")]]).toEqual([115, 1150]);
+      expect([cat777[idx("ThanSX", "ton")], cat777[idx("tongtkm")]]).toEqual([70, 300]);
+      expect(cat773[idx("cungdo")]).toBeCloseTo(1150 / 299, 6);
+      expect(cat773[idx("caxe")]).toBeNull();
     }
   });
 
@@ -69,7 +69,7 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
     expect(v[layout.cols.findIndex((c) => c.key === "cungdo")]).toBeCloseTo(1500 / 427, 6);
   });
 
-  it("Ca xe theo Báo cáo Ca xe: mỗi (ngày, ca) có chuyến là 1 ca; dòng Cộng và chủng loại cộng theo xe", () => {
+  it("Ca xe theo Báo cáo Ca xe: mỗi (ngày, ca) có chuyến là 1 ca; dòng chủng loại cộng theo xe", () => {
     const line = (vehicle: string, day: string, shift: string) => ({ keys: [vehicle, day, shift] });
     const shifts = shiftCounts([line("CAT-106", "01", "1"), line("CAT-106", "01", "2"), line("CAT-106", "02", "1"), line("CAT-120", "01", "1"), line("CAT-999", "01", "1")]);
     expect(shifts!.get("CAT-106")).toBe(3);
@@ -81,7 +81,7 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
     ]);
     const { layout, rows } = buildPxvt04(lines, ["totalM3", "totalTon", "totalTkm"], shifts);
     const ca = layout.cols.findIndex((c) => c.key === "caxe");
-    expect(rows.map((r) => r.cells[ca])).toEqual([3, 1, 4, 4, 3, 1]);
+    expect(rows.map((r) => r.cells[ca])).toEqual([3, 1, 3, 1]);
     expect(shiftCounts([{ keys: ["__TRUNCATED__"] }])).toBeNull();
   });
 

@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { FREEZE_OFF, freezeRole, frozenRowCount, gridPositions, isFreezeOn, parseFreeze } from "../src/modules/report/freezeLogic";
+import { FREEZE_OFF, freezeRole, frozenRowCount, gridPositions, isFreezeOn, parseFreeze, stickyInset } from "../src/modules/report/freezeLogic";
 
 /** Cố định hàng tiêu đề / cột đầu cho mọi báo cáo (2026-12-24). */
 describe("Cố định hàng / cột của báo cáo", () => {
+  it("khung cuộn có đệm: tiêu đề dính sát mép khung, không hở dải để số cuộn lộ ra", () => {
+    expect(stickyInset(0, 16)).toBe(-16); // hàng tiêu đề đầu
+    expect(stickyInset(34, 16)).toBe(18); // hàng dưới vẫn cách hàng trên đúng 34
+    expect(stickyInset(34, 0)).toBe(34);
+  });
+
   it("cột bắt đầu của ô tính cả ô gộp hàng (rowSpan) và gộp cột (colSpan) phía trên", () => {
     // | STT (2 hàng) | Tên (2 hàng) | NHIÊN LIỆU (3 cột)  |
     // |              |              | CA1 | CA2 | CỘNG    |
