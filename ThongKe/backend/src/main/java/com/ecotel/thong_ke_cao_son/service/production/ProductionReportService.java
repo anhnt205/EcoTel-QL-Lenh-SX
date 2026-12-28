@@ -470,8 +470,8 @@ public class ProductionReportService {
      */
     static String[] clhTinh(TransportReportTrip trip) {
         CargoType ct = trip != null ? trip.getCargoType() : null;
-        String mau5 = ct != null && ct.getClhMau5a() != null ? emptyToNull(ct.getClhMau5a().getName()) : null;
-        String mau4 = ct != null && ct.getClhMau4a() != null ? emptyToNull(ct.getClhMau4a().getName()) : null;
+        String mau5 = ct != null && ct.getClhMau5a() != null ? emptyToNull(ct.getClhMau5a().getCode()) : null;
+        String mau4 = ct != null && ct.getClhMau4a() != null ? emptyToNull(ct.getClhMau4a().getCode()) : null;
         if (ct == null) return new String[] {null, null, null};
         ReceivingPoint rp = trip.getLoadingPoint();
         String g = rp == null ? null : (rp.getName() != null && !rp.getName().isBlank() ? rp.getName() : rp.getCode());

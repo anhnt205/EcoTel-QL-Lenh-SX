@@ -86,4 +86,12 @@ class PivotBuilderServiceTest {
         assertTrue(PivotBuilderService.MEASURES.stream().allMatch(m -> m.sql().startsWith("SUM(")));
         assertTrue(PivotBuilderService.DIMS.stream().noneMatch(d -> d.sql().contains(";")));
     }
+
+    @Test
+    void cot4a5aXepTheoMaDanhMucKhongTheoTen() {
+        // đổi Tên mục CLH trong danh mục (vd "PCMB" -> tên đầy đủ) không được làm đổi giá trị cột 4a / 5a
+        String sql = PivotBuilderService.buildSql(List.of(dim("clh4a"), dim("clh5a")), Map.of(), List.of(measure("totalTon")));
+        assertTrue(sql.contains("m4.code") && sql.contains("m5.code"));
+        assertFalse(sql.contains("m4.name") || sql.contains("m5.name"));
+    }
 }

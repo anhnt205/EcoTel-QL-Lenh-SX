@@ -47,6 +47,7 @@ public class PivotBuilderService {
      * Mã vỉa / 4a / 5a của bảng tính (2026-12-27, chủ dự án: "tạm thời hardcode theo hàm"). Cùng công thức với
      * {@link com.ecotel.thong_ke_cao_son.service.production.CargoCoding#seamKind} / clh4a / clh5a — sửa một nơi phải sửa nơi kia.
      * G = tên nơi nhận tải (lp.name), BT = mã hoá hàng (pr.cargo_code), CLH-Mẫu 4a / 5a = m4 / m5 (danh mục Chủng loại hàng).
+     * Khoá là MÃ của mục CLH, không phải Tên (2026-12-28): người dùng đổi được Tên trong danh mục mà cột báo cáo không mất số.
      */
     private static final String G = "btrim(COALESCE(lp.name, ''))";
     private static final String MA_VIA = "(CASE"
@@ -59,10 +60,10 @@ public class PivotBuilderService {
             + " ELSE '' END)";
     private static final String CLH_4A = "(CASE"
             + " WHEN " + MA_VIA + " IN ('KPMB', 'PCMB', 'PA', 'daxit') THEN " + MA_VIA
-            + " WHEN " + MA_VIA + " = 'PA.BUN' AND m4.name = 'Dat.CN' THEN 'Dat.dbtb'"
-            + " ELSE COALESCE(m4.name, '') END)";
+            + " WHEN " + MA_VIA + " = 'PA.BUN' AND m4.code = 'Dat.CN' THEN 'Dat.dbtb'"
+            + " ELSE COALESCE(m4.code, '') END)";
     private static final String CLH_5A = "(CASE WHEN " + CLH_4A + " IN ('KPMB', 'PCMB', 'PA') THEN " + CLH_4A
-            + " ELSE COALESCE(m5.name, '') END)";
+            + " ELSE COALESCE(m5.code, '') END)";
 
     public static final List<Dim> DIMS = List.of(
             new Dim("year", "Năm", "EXTRACT(YEAR FROM pr.production_date)::int::text"),
