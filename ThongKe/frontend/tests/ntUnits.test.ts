@@ -20,6 +20,6 @@ describe("cấu hình tab của biên bản 4.1", () => {
     const ctkt = NT_TEMPLATES.ctkt;
     const pxvt = Object.values(NT_TEMPLATES).find((t) => t.unitSpec === "KT-B3A")!;
     expect(unitChoices(ctkt.fallbackUnits, ["STTT", "CKCĐ", "CTKT1"], ctkt.strictUnits)).toEqual(["CTKT1", "CTKT2", "CTKT3"]);
-    expect(unitChoices(pxvt.fallbackUnits, ["PXVT2", "PXVT3", "PXVT7", "PXVT4"], pxvt.strictUnits)).toEqual(["PXVT1", "PXVT4", "PXVT5", "PXVT6", "PXVT8", "PXVT9"]);
+    expect(unitChoices(pxvt.fallbackUnits, ["PXVT2", "PXVT3", "PXVT7", "PXVT4"], pxvt.strictUnits)).toEqual(["PXVT1", "PXVT4", "PXVT5", "PXVT6", "PXVT9"]);
   });
 });

@@ -77,7 +77,7 @@ export const NT_TEMPLATES: Record<string, Template> = {
     }],
   },
   vt: {
-    unitSpec: "KT-B3A", fallbackUnits: ["PXVT1", "PXVT4", "PXVT5", "PXVT6", "PXVT8", "PXVT9"], strictUnits: true, // bỏ PXVT2, 3, 7 (2026-12-27)
+    unitSpec: "KT-B3A", fallbackUnits: ["PXVT1", "PXVT4", "PXVT5", "PXVT6", "PXVT9"], strictUnits: true, // bỏ PXVT2, 3, 7 (2026-12-27), PXVT8 (2026-12-28)
     unit: "Phân xưởng vận tải", short: "PXVT", manager: "Quản đốc PXVT", managerName: "Hà Tất Thắng",
     tables: [
       {
