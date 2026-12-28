@@ -41,14 +41,14 @@ public class ProductionPendingRefresher {
     static final String MONTHS_SQL = """
             SELECT DISTINCT date_trunc('month', tr.report_date)::date
             FROM transport_report_trips t JOIN transport_reports tr ON tr.id = t.transport_report_id
-            WHERE t.status IN ('PENDING', 'REVISION_REQUESTED')
+            WHERE t.status IN ('PENDING', 'REVISION_REQUESTED') AND tr.outsourced = false
             """;
 
     /** Dấu vân tay chuyến Vận tải (không nháp) của tháng: số chuyến + tổng băm nội dung chuyến và phiếu. */
     static final String FINGERPRINT_SQL = """
             SELECT count(*) || ':' || COALESCE(sum(hashtext(t::text || tr::text)::bigint), 0)
             FROM transport_report_trips t JOIN transport_reports tr ON tr.id = t.transport_report_id
-            WHERE tr.report_date BETWEEN ? AND ? AND t.status <> 'DRAFT'
+            WHERE tr.report_date BETWEEN ? AND ? AND t.status <> 'DRAFT' AND tr.outsourced = false
             """;
 
     private final JdbcTemplate jdbc;

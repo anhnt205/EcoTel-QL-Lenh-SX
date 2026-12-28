@@ -93,6 +93,7 @@ const TK_ICONS: Record<string, JSX.Element> = {
   "/bao-cao/dashboard": <Dashboard />,
   "/nhap-lieu/khai-thac": <Pickaxe size={ICON} />,
   "/nhap-lieu/van-tai": <Truck size={ICON} />,
+  "/nhap-lieu/thue-ngoai-van-tai": <Truck size={ICON} />,
   "/nhap-lieu/doi-chieu": <GitCompareArrows size={ICON} />,
   "/bao-cao/thong-ke": <Calculator size={ICON} />,
   "/bao-cao/dau-bao-cao": <ChartNoAxesCombined size={ICON} />,

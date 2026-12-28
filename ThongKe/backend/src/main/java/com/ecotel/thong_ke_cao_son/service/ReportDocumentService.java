@@ -56,7 +56,7 @@ public class ReportDocumentService {
     static final String TRIP_IDS_SQL = """
             SELECT t.id
             FROM transport_reports tr
-            JOIN transport_report_trips t ON t.transport_report_id = tr.id
+            JOIN transport_report_trips t ON t.transport_report_id = tr.id AND tr.outsourced = false
             JOIN cargo_types ct ON ct.id = t.cargo_type_id
             JOIN receiving_points lp ON lp.id = t.loading_point_id
             WHERE tr.report_date BETWEEN :from AND :to

@@ -43,6 +43,7 @@ const ICONS: Record<string, JSX.Element> = {
   "/bao-cao/ky-duyet": <PenLine size={20} style={{ color: "inherit" }} />,
   "/nhap-lieu/khai-thac": <Pickaxe size={20} style={{ color: "inherit" }} />,
   "/nhap-lieu/van-tai": <Truck size={20} style={{ color: "inherit" }} />,
+  "/nhap-lieu/thue-ngoai-van-tai": <Truck size={20} style={{ color: "inherit" }} />,
   "/danh-muc/dinh-muc-nhien-lieu": <Grid3x3 size={20} style={{ color: "inherit" }} />,
   "/danh-muc/ap-tracdia": <Ruler size={20} style={{ color: "inherit" }} />,
   "/nhap-lieu/doi-chieu": <GitCompareArrows size={20} style={{ color: "inherit" }} />,

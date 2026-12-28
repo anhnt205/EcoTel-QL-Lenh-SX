@@ -21,7 +21,7 @@ import java.util.List;
         name = "transport_reports",
         uniqueConstraints = {
                 @UniqueConstraint(name = "uk_transport_report_key",
-                        columnNames = {"report_date", "shift_id", "vehicle_id", "employee_id"})
+                        columnNames = {"report_date", "shift_id", "vehicle_id", "employee_id", "outsourced"})
         }
 )
 @Getter
@@ -75,6 +75,15 @@ public class TransportReport {
     @LastModifiedDate
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    /** Phiếu do đơn vị thuê ngoài nhập (2026-12-28) — đặt lúc tạo theo kênh của yêu cầu, không đổi về sau. */
+    @Column(name = "outsourced", nullable = false, updatable = false)
+    private boolean outsourced;
+
+    @PrePersist
+    void markChannel() {
+        if (com.ecotel.thong_ke_cao_son.security.TransportChannel.outsourced()) outsourced = true;
+    }
 
     public void recalculateFuelUsed() {
         double beginning = fuelBeginning != null ? fuelBeginning : 0;

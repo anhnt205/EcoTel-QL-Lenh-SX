@@ -7,7 +7,8 @@ import { create } from "zustand";
  */
 export const MAIN_TABS: { path: string; title: string }[] = [
   { path: "/nhap-lieu/khai-thac", title: "Nhập liệu Khai thác" },
-  { path: "/nhap-lieu/van-tai", title: "Nhập liệu Vận tải" },
+  { path: "/nhap-lieu/van-tai", title: "Nhập liệu Vận tải (Nội bộ)" },
+  { path: "/nhap-lieu/thue-ngoai-van-tai", title: "Nhập liệu Vận tải (Thuê ngoài)" },
   { path: "/nhap-lieu/doi-chieu", title: "Đối chiếu" },
   { path: "/nhap-lieu/bao-chuyen", title: "Báo chuyến" },
   { path: "/bao-cao/thong-ke", title: "Báo cáo thống kê" },

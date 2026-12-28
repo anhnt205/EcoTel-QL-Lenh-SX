@@ -75,7 +75,7 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     // 2026-12-09: các màn Nhập liệu gom vào MỘT menu "Nhập liệu sản lượng"
     expect(TK_ENTRY_MENU_LABEL).toBe("Nhập liệu sản lượng");
     expect(TK_ENTRY_ITEMS.map((i) => i.text)).toEqual([
-      "Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường",
+      "Nhập liệu Khai thác", "Nhập liệu Vận tải (Nội bộ)", "Nhập liệu Vận tải (Thuê ngoài)", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường",
     ]);
     for (const i of TK_ENTRY_ITEMS) expect(TK_NAV_AFTER_CATALOG).not.toContain(i);
     // 2026-12-20: bỏ mục riêng "Báo cáo thống kê" — các biểu (thư mục I–IV) nằm trong màn Đầu báo cáo

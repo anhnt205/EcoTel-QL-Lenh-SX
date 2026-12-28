@@ -20,6 +20,7 @@ import {
   type TransportReportResponse,
 } from "@/modules/dataentry/services/transportTripReportService";
 import { useTransportDraftStore } from "@/modules/dataentry/store/useTransportDraftStore";
+import { isOutsourcedTransport, transportApi, transportKey } from "@/modules/dataentry/shared/transportChannel";
 import { BatchEntryModal } from "@/modules/dataentry/components/BatchEntryModal.tsx";
 import { TransportTripsDataTable } from "@/modules/dataentry/components/TransportTripsDataTable";
 import { TransportFuelDataTable } from "@/modules/dataentry/components/TransportFuelDataTable";
@@ -51,7 +52,11 @@ import { fullRange, MAX_LIST_DAYS } from "@/lib/utils";
 import { useDebouncedValue, useServerGrid, type GridBase, type GridPage } from "@/modules/dataentry/shared/serverGrid";
 
 export const TransportEntryPage: React.FC = () => {
-  const [tab, setTab] = useEntryTab();
+  const [entryTab, setTab] = useEntryTab();
+  // Màn Thuê ngoài: chỉ nhập Báo chuyến (+ nhiên liệu theo phiếu) — không có tab Sản lượng / Nhiên liệu vì số chưa tính vào đâu (2026-12-28)
+  const outsourced = isOutsourcedTransport();
+  const tab = outsourced ? "bao-chuyen" : entryTab;
+  const api = transportApi();
   const role = "ROLE_TRANSPORT";
   const shiftAnchorRef = useComboboxAnchor();
   const vehicleAnchorRef = useComboboxAnchor();
@@ -122,15 +127,15 @@ export const TransportEntryPage: React.FC = () => {
     [range.from, range.to, shiftIds, deviceIds, debouncedKeyword, pageFiltered],
   );
   const tripGrid = useServerGrid<TransportReportResponse>({
-    url: "/transport-reports/grid/trips",
-    valuesUrl: "/transport-reports/grid/values?table=trips",
-    queryKey: ["transportReports", "grid", "trips"],
+    url: `${api}/grid/trips`,
+    valuesUrl: `${api}/grid/values?table=trips`,
+    queryKey: ["transportReports", "grid", "trips", api],
     base: gridBase,
   });
   const fuelGrid = useServerGrid<TransportReportResponse>({
-    url: "/transport-reports/grid/fuel",
-    valuesUrl: "/transport-reports/grid/values?table=fuel",
-    queryKey: ["transportReports", "grid", "fuel"],
+    url: `${api}/grid/fuel`,
+    valuesUrl: `${api}/grid/values?table=fuel`,
+    queryKey: ["transportReports", "grid", "fuel", api],
     base: gridBase,
   });
   const refetch = () => Promise.all([tripGrid.query.refetch(), fuelGrid.query.refetch()]);
@@ -227,7 +232,7 @@ export const TransportEntryPage: React.FC = () => {
       `Bạn có chắc chắn muốn xóa ${count} báo cáo đã chọn? Hành động này không thể hoàn tác trên CSDL.`,
   });
   // 2026-12-04: nút "Bản nháp" (góc phải) → mở lại form Tạo mới đang nhập dở
-  useDraftResume((k) => k === "transport-flat-add", () => handleAddNew());
+  useDraftResume((k) => k === transportKey("transport-flat-add"), () => handleAddNew());
 
   // 2026-11-30 (chủ dự án): BỎ nút "Báo chuyến" — lưu là vào Đối chiếu ngay, hai bên thấy số liệu của nhau ở trang Báo chuyến.
 
@@ -236,7 +241,7 @@ export const TransportEntryPage: React.FC = () => {
     <div className="p-6 space-y-4 bg-slate-50/50 dark:bg-gray-950 min-h-screen">
       {/* ══ TOP HEADER BAR ═══════════════════════════════════════════════ */}
       <EntryPageHeader
-        title="DANH SÁCH BÁO CHUYẾN PHÂN XƯỞNG VẬN TẢI"
+        title={outsourced ? "DANH SÁCH BÁO CHUYẾN VẬN TẢI (THUÊ NGOÀI)" : "DANH SÁCH BÁO CHUYẾN PHÂN XƯỞNG VẬN TẢI (NỘI BỘ)"}
         fileInputRef={excel.fileInputRef}
         onFileInputChange={excel.handleDirectFileUpload}
         onUpload={excel.triggerUpload}
@@ -253,7 +258,7 @@ export const TransportEntryPage: React.FC = () => {
       />
 
       {/* 2026-12-06: 2 tab Báo chuyến | Sản lượng — Báo chuyến chỉ ẨN khi xem Sản lượng (giữ bộ lọc, vị trí cuộn) */}
-      <EntryTabs value={tab} onChange={setTab} />
+      {!outsourced && <EntryTabs value={tab} onChange={setTab} />}
       {tab === "san-luong" && <QuickProductionView side="transport" />}
       {tab === "nhien-lieu" && <QuickProductionView key="fuel" side="transportFuel" />}
       <div className={tab !== "bao-chuyen" ? "hidden" : "space-y-6"}>

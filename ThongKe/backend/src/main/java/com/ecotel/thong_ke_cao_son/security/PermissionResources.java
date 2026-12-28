@@ -27,7 +27,7 @@ public final class PermissionResources {
     public static final List<String> ALL = List.of(
             "users", "departments", "positions", "shifts", "locations",
             "devices", "device-types", "materials", "cargo-groups", "cargo-types",
-            "excavation-reports", "transport-reports", "reconciliation",
+            "excavation-reports", "transport-reports", "outsourced-transport-reports", "reconciliation",
             "acceptance-products", "cargo-categories", "classifications", "suffixes", "mud-marks", "coefficients",
             "density-parameters", "device-production-attributes", "excavation-areas",
             "matrix-catalogs", "model-periods", "pickup-points", "drilling-points", "production",

@@ -307,7 +307,7 @@ public class SheetDataService {
             FROM transport_reports tr
             JOIN devices v ON v.id = tr.vehicle_id
             LEFT JOIN departments d ON d.id = v.department_id
-            WHERE tr.report_date BETWEEN :from AND :to
+            WHERE tr.report_date BETWEEN :from AND :to AND tr.outsourced = false
             GROUP BY tr.report_date, d.code, v.name
             """;
 

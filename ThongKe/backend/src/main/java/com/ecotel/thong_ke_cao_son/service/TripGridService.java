@@ -141,7 +141,7 @@ public class TripGridService {
 
     private Built transportBuilt(Request r, String scopeResource, DataScope fixedScope, String scopeKey) {
         DateRangeGuard.requireOrdered(r.fromDate(), r.toDate());
-        String key = "VT|" + r.fromDate() + "|" + r.toDate() + "|" + ids(r.shiftIds()) + "|" + ids(r.deviceIds()) + "|" + scopeKey;
+        String key = "VT|" + (com.ecotel.thong_ke_cao_son.security.TransportChannel.outsourced() ? "X|" : "") + r.fromDate() + "|" + r.toDate() + "|" + ids(r.shiftIds()) + "|" + ids(r.deviceIds()) + "|" + scopeKey;
         return cached(key, () -> {
             long t0 = System.nanoTime();
             List<Row> rows = new ArrayList<>();

@@ -33,6 +33,7 @@ public class UserUiLayoutController {
     /** khoá bố cục → resource cần quyền xem */
     static final Map<String, String> KEYS = Map.ofEntries(
             Map.entry("transport-flat-entry", "transport-reports"),
+            Map.entry("outsourced-transport-flat-entry", "outsourced-transport-reports"),
             Map.entry("mining-flat-entry", "excavation-reports"),
             // 2026-12-22: thứ tự cột bảng Tạo mới / Chỉnh sửa nhiên liệu Khai thác (giống bảng nhập chuyến)
             Map.entry("mining-fuel-entry", "excavation-reports"),

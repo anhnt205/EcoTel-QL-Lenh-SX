@@ -17,6 +17,7 @@ export const ROUTES = {
   },
   DATA_ENTRY: {
     TRANSPORT: '/nhap-lieu/van-tai',
+    TRANSPORT_OUTSOURCED: '/nhap-lieu/thue-ngoai-van-tai', // 2026-12-28: Nhập liệu Vận tải (Thuê ngoài)
     MINING: '/nhap-lieu/khai-thac',
     RECONCILIATION: '/nhap-lieu/doi-chieu',
     TRIP_REPORT: '/nhap-lieu/bao-chuyen',

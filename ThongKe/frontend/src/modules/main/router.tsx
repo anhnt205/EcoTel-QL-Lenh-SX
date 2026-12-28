@@ -119,12 +119,23 @@ export const mainRoutes = (
   <Route element={<ProtectedRoute />}>
     <Route element={<MainLayout />}>
       {/* Module Thống Kê (Vận tải - Khai thác - Đối chiếu) */}
+      {/* key khác nhau: hai màn dùng chung trang, đổi màn phải dựng lại (bộ lọc, ô tick không mang sang) */}
+      <Route
+        path={ROUTES.DATA_ENTRY.TRANSPORT_OUTSOURCED}
+        element={
+          <ModuleRoleGuard allowedRoles={["ROLE_TRANSPORT"]}>
+            <Suspense fallback={<PageLoader />}>
+              <TransportEntryPage key="outsourced" />
+            </Suspense>
+          </ModuleRoleGuard>
+        }
+      />
       <Route
         path={ROUTES.DATA_ENTRY.TRANSPORT}
         element={
           <ModuleRoleGuard allowedRoles={["ROLE_TRANSPORT"]}>
             <Suspense fallback={<PageLoader />}>
-              <TransportEntryPage />
+              <TransportEntryPage key="company" />
             </Suspense>
           </ModuleRoleGuard>
         }

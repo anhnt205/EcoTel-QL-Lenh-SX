@@ -19,7 +19,7 @@ const { effectivePermissions, toTkPermissions, toTkScopes, canAccessThongKeCusto
 // án xác nhận; sửa ở đây là đổi được cho cả hệ thống.
 
 // Các resource NHẬP LIỆU hằng ngày (người vận hành thao tác), khác danh mục gốc.
-const ENTRY_RESOURCES = ["excavation-reports", "transport-reports", "reconciliation"];
+const ENTRY_RESOURCES = ["excavation-reports", "transport-reports", "outsourced-transport-reports", "reconciliation"];
 
 const NONE = { c: false, r: false, u: false, d: false, a: false };
 const READ = { ...NONE, r: true };

@@ -13,6 +13,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import java.util.Map;
@@ -104,6 +105,39 @@ class PermissionFilterTest {
                 assertEquals("a", policy.action());
             }
         }
+    }
+
+    /** 2026-12-28: cùng API, đường dẫn Thuê ngoài xét quyền riêng và đặt kênh trong đúng lượt chạy. */
+    int outsourcedCall(String pattern, String granted, boolean[] channelSeen) throws Exception {
+        AppUserDetails user = AppUserDetails.builder()
+                .permissions(Map.of(granted, PermissionDto.builder().r(true).build())).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
+        MockHttpServletRequest get = new MockHttpServletRequest("GET", pattern);
+        get.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, pattern);
+        MockHttpServletResponse out = new MockHttpServletResponse();
+        when(mapping.getHandler(get)).thenReturn(new HandlerExecutionChain(
+                new HandlerMethod(new Transport(), Transport.class.getMethod("list"))));
+        doAnswer(i -> { channelSeen[0] = TransportChannel.outsourced(); return null; }).when(chain).doFilter(get, out);
+        filter.doFilter(get, out, chain);
+        return out.getStatus();
+    }
+
+    @Test void outsourcedPathNeedsItsOwnPermissionAndSetsChannelOnlyForThatCall() throws Exception {
+        boolean[] seen = {false};
+        assertEquals(200, outsourcedCall("/api/outsourced-transport-reports", "outsourced-transport-reports", seen));
+        assertTrue(seen[0]);
+        assertFalse(TransportChannel.outsourced());
+        assertEquals(403, outsourcedCall("/api/outsourced-transport-reports", "transport-reports", seen));
+        assertEquals(403, outsourcedCall("/api/transport-reports", "outsourced-transport-reports", seen));
+        assertEquals(404, outsourcedCall("/api/outsourced-transport-reports/quick-production", "outsourced-transport-reports", seen));
+        assertEquals(200, outsourcedCall("/api/transport-reports", "transport-reports", seen));
+        assertFalse(seen[0]);
+    }
+
+    @RequirePermission(resource = "transport-reports") // như TransportReportController: quyền khai ở lớp
+    static class Transport {
+        public void list() {}
     }
 
     static class Endpoints {

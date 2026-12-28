@@ -12,6 +12,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
@@ -99,13 +100,29 @@ public class PermissionFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (!user.hasPermission(permission.resource(), action)) {
+        // Màn Vận tải (Thuê ngoài) dùng chung API với Nội bộ (2026-12-28): xét theo MẪU ĐƯỜNG DẪN Spring đã khớp, đổi sang quyền
+        // riêng; các số liệu nhanh / nhiên liệu cho hệ khác chỉ có bên Nội bộ.
+        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        boolean outsourced = pattern != null && pattern.toString().startsWith(TransportChannel.OUTSOURCED_PATH);
+        String resource = permission.resource();
+        if (outsourced) {
+            String sub = pattern.toString().substring(TransportChannel.OUTSOURCED_PATH.length());
+            if (sub.equals("/quick-production") || sub.equals("/quick-fuel") || sub.equals("/fuel-usage")) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return;
+            }
+            if (TransportChannel.COMPANY_RESOURCE.equals(resource)) resource = TransportChannel.OUTSOURCED_RESOURCE;
+        }
+
+        if (!user.hasPermission(resource, action)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                    "Không có quyền: " + permission.resource() + ":" + action);
+                    "Không có quyền: " + resource + ":" + action);
             return;
         }
 
-        chain.doFilter(request, response);
+        try (TransportChannel.Scope ignored = TransportChannel.open(outsourced)) {
+            chain.doFilter(request, response);
+        }
     }
 
     private String resolveActionFromMethod(String httpMethod) {

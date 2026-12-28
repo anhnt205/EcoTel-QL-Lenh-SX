@@ -20,6 +20,7 @@ import {
   type TransportReportRequest,
 } from "@/modules/dataentry/services/transportTripReportService";
 import { useTransportDraftStore } from "../store/useTransportDraftStore.ts";
+import { isOutsourcedTransport, transportKey } from "../shared/transportChannel.ts";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { transportSessionDraftSchema, validateTransportSession } from "@/modules/dataentry/schemas/thong-ke.schema.ts";
 import { computeFuelUsed } from "../shared/utils.ts";
@@ -239,11 +240,11 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   // 2026-12-04 (chủ dự án: "chưa có lưu bản nháp ở nhập liệu vận tải"): nháp bản nhập dở của Tạo mới — tự lưu khi ngừng gõ,
   // đóng/tải lại trang không mất; mở lại thì hiện thanh Khôi phục / Bỏ nháp; lưu thành công thì xoá nháp (lib/useDraft.tsx)
   const draft = useDraft<FlatRow[]>(
-    isEdit ? null : "transport-flat-add",
+    isEdit ? null : transportKey("transport-flat-add"),
     rows,
     isOpen && !isEdit,
     (v) => v.every(isBlank),
-    { title: "Nhập liệu Vận tải" },
+    { title: isOutsourcedTransport() ? "Nhập liệu Vận tải (Thuê ngoài)" : "Nhập liệu Vận tải (Nội bộ)" },
     (d) => d.length && setRows(d),
   );
 
@@ -353,7 +354,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   // này cũng ít khi nhập" — ẩn sẵn Nâng tải bình quân, KL qua cân, Mô hình, Tỷ trọng, Trừ vơi. Đổi khoá (.v3 — thêm Roda, Xe bổ túc, Ngày mưa) để áp cho cả máy đã từng chỉnh.
   const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.transport.hiddenCols.v3", TRANSPORT_DEFAULT_HIDDEN);
   // 2026-12-04: kéo thả tiêu đề đổi THỨ TỰ cột, lưu theo TÀI KHOẢN (xem FlatColumnOrder.tsx)
-  const colOrder = useFlatColumnOrder("transport-flat-entry", isOpen);
+  const colOrder = useFlatColumnOrder(transportKey("transport-flat-entry"), isOpen);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const orderedCols = useMemo(() => colOrder.ordered(allCols), [allCols, colOrder.saved]);
   const orderedKeys = useMemo(() => orderedCols.map((c) => c.key), [orderedCols]);

@@ -47,7 +47,8 @@ export const TK_TOP_ITEMS: TkMenuItem[] = [
   { text: "Dashboard", to: "/bao-cao/dashboard", module: "tk-stat-report" },
   // 2026-12-09 (chủ dự án: "group chung vào 1 menu to Nhập liệu sản lượng"): các mục Nhập liệu gom thành MỘT menu — xem TK_ENTRY_ITEMS
   { text: "Nhập liệu Khai thác", to: "/nhap-lieu/khai-thac", module: "tk-entry-mining" },
-  { text: "Nhập liệu Vận tải", to: "/nhap-lieu/van-tai", module: "tk-entry-transport" },
+  { text: "Nhập liệu Vận tải (Nội bộ)", to: "/nhap-lieu/van-tai", module: "tk-entry-transport" },
+  { text: "Nhập liệu Vận tải (Thuê ngoài)", to: "/nhap-lieu/thue-ngoai-van-tai", module: "tk-entry-transport-outsourced" }, // 2026-12-28
   { text: "Nhập liệu Sàng tuyển tiêu thụ", to: "/nhap-lieu/sang-tuyen-tieu-thu", module: "tk-entry-screening" },
   { text: "Nhập liệu Công trường Khoan", to: "/nhap-lieu/khoan", module: "tk-entry-drilling" },
   { text: "Nhập liệu Cơ khí cầu đường", to: "/nhap-lieu/co-khi-cau-duong", module: "tk-entry-mechanical" },

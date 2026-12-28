@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/config/api.config";
 import { fetchAllPages } from "@/lib/fetchAllPages";
+import { transportApi } from "./transportChannel.ts";
 
 /**
  * TRÙNG CHUYẾN ĐÃ BÁO → CẬP NHẬT BẢN MỚI NHẤT (2026-12-08, chủ dự án: "số liệu thay đổi liên tục nên cho phép người dùng update
@@ -93,9 +94,9 @@ export function dateWindows(dates: string[], maxDays = 93): [string, string][] {
 export function useSavedTripIndex(kind: Kind, dates: string[], enabled: boolean): { index: SavedTripIndex; refresh: () => void } {
   const qc = useQueryClient();
   const windows = dateWindows(dates);
-  const path = kind === "mining" ? "/excavation-reports" : "/transport-reports";
+  const path = kind === "mining" ? "/excavation-reports" : transportApi();
   const { data } = useQuery({
-    queryKey: [SAVED_TRIP_INDEX_KEY, kind, windows],
+    queryKey: [SAVED_TRIP_INDEX_KEY, kind, windows, path],
     enabled: enabled && windows.length > 0,
     staleTime: 20_000,
     queryFn: async () => {

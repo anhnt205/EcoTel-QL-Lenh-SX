@@ -33,6 +33,8 @@ public record DataScope(Level level, Long departmentId, Long userId) {
     /** Fail-closed: không xác định được tài khoản / đơn vị / tài khoản Thống kê cần cho mức đã chọn → 403. */
     public static DataScope of(String resource, AppUserDetails user) {
         if (user == null) throw new ForbiddenException("Không xác định được tài khoản đăng nhập");
+        // màn Vận tải (Thuê ngoài) có Phạm vi dữ liệu riêng theo quyền của nó (2026-12-28)
+        if (TRANSPORT.equals(resource)) resource = com.ecotel.thong_ke_cao_son.security.TransportChannel.resource();
         Level level = switch (user.viewScope(resource)) {
             case "own" -> Level.OWN;
             case "all" -> Level.ALL;

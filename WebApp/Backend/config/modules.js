@@ -26,7 +26,9 @@ const MODULES = [
 
   // --- Nhập liệu sản lượng ---
   m("tk-entry-mining", "Nhập liệu Khai thác", "Nhập liệu sản lượng", ADM_DISP, ["excavation-reports"]),
-  m("tk-entry-transport", "Nhập liệu Vận tải", "Nhập liệu sản lượng", ADM_DISP, ["transport-reports"]),
+  m("tk-entry-transport", "Nhập liệu Vận tải (Nội bộ)", "Nhập liệu sản lượng", ADM_DISP, ["transport-reports"]),
+  // 2026-12-28: đơn vị thuê ngoài nhập số — dữ liệu tách riêng, chưa tính vào sản lượng / báo cáo
+  m("tk-entry-transport-outsourced", "Nhập liệu Vận tải (Thuê ngoài)", "Nhập liệu sản lượng", ADM_DISP, ["outsourced-transport-reports"]),
   m("tk-entry-screening", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu sản lượng", ADM_DISP, ["entry-sang-tuyen"]),
   m("tk-entry-drilling", "Nhập liệu Công trường Khoan", "Nhập liệu sản lượng", ADM_DISP, ["entry-khoan"]),
   m("tk-entry-mechanical", "Nhập liệu Cơ khí cầu đường", "Nhập liệu sản lượng", ADM_DISP, ["entry-co-khi"]),
@@ -139,7 +141,7 @@ const MODULES = [
 // Thống kê lọc theo người nhập / đơn vị người nhập. Danh mục dùng chung và các trang Sản lượng ("thống kê thì theo thống kê")
 // không có phạm vi.
 const DATA_SCOPES = ["own", "unit", "all"];
-const DATA_SCOPE_MODULES = ["tk-entry-mining", "tk-entry-transport", "tk-reconciliation", "tk-trip-report"];
+const DATA_SCOPE_MODULES = ["tk-entry-mining", "tk-entry-transport", "tk-entry-transport-outsourced", "tk-reconciliation", "tk-trip-report"];
 for (const mod of MODULES) if (DATA_SCOPE_MODULES.includes(mod.key)) mod.dataScope = true;
 
 const MODULE_KEYS = MODULES.map((x) => x.key);
@@ -148,7 +150,7 @@ const MODULE_BY_KEY = Object.fromEntries(MODULES.map((x) => [x.key, x]));
 // Toàn bộ resource của Thống kê (khớp PermissionResources.ALL bên Thống kê).
 const TK_RESOURCES = [
   "users", "departments", "positions", "shifts", "locations", "devices", "device-types",
-  "materials", "cargo-groups", "cargo-types", "excavation-reports", "transport-reports",
+  "materials", "cargo-groups", "cargo-types", "excavation-reports", "transport-reports", "outsourced-transport-reports",
   "reconciliation", "acceptance-products", "cargo-categories", "classifications", "suffixes", "mud-marks", "coefficients",
   "density-parameters", "device-production-attributes", "excavation-areas", "matrix-catalogs",
   "model-periods", "pickup-points", "drilling-points", "entry-sang-tuyen", "entry-khoan", "entry-co-khi", "entry-the-kho", "entry-nhien-lieu", "production", "receiving-points", "report-periods",

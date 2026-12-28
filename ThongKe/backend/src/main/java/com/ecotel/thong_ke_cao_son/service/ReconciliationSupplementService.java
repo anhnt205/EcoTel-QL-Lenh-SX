@@ -53,6 +53,7 @@ public class ReconciliationSupplementService {
         assertCreate("excavation-reports", "Khai thác");
         TransportReportTrip t = transportReportTripRepository.findById(req.getSourceTransportTripId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến Vận tải: " + req.getSourceTransportTripId()));
+        if (t.getTransportReport().isOutsourced()) throw new BadRequestException("Chuyến thuê ngoài không đưa vào Đối chiếu");
         TransportReport r = t.getTransportReport();
         if (t.getExcavator() == null) throw new BadRequestException("Chuyến Vận tải chưa có Máy xúc — không bổ sung được bên Khai thác");
 

@@ -34,6 +34,7 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
           AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
           AND (:deviceIds IS NULL OR r.vehicle.id IN :deviceIds)
           AND t.status <> com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT
+          AND r.outsourced = false
           AND UPPER(TRIM(t.cargoType.code)) <> 'DAXIT.NK'
         ORDER BY r.reportDate, t.id
         """)
@@ -68,6 +69,7 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
         LEFT JOIN FETCH t.cargoType ct
         LEFT JOIN FETCH ct.cargoGroup
         WHERE r.reportDate BETWEEN :fromDate AND :toDate
+          AND r.outsourced = false
         ORDER BY r.reportDate, t.id
         """)
     List<TransportReportTrip> findByReportDateBetween(
@@ -82,6 +84,7 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
     @Query("""
         SELECT COUNT(t) FROM TransportReportTrip t
         WHERE t.transportReport.reportDate BETWEEN :fromDate AND :toDate
+          AND t.transportReport.outsourced = false
         """)
     long countByReportDateBetween(
             @Param("fromDate") LocalDate fromDate,
@@ -111,14 +114,14 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
     /** Các ngày có chuyến Vận tải ĐÃ DUYỆT — dùng cho lượt tính bù sản lượng lúc khởi động (2026-11-27). */
     @Query("""
         SELECT DISTINCT t.transportReport.reportDate FROM TransportReportTrip t
-        WHERE t.status = com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.APPROVED
+        WHERE t.status = com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.APPROVED AND t.transportReport.outsourced = false
         """)
     List<LocalDate> findDistinctApprovedReportDates();
 
     /** Các ngày có chuyến Vận tải ĐÃ BÁO, chưa duyệt (PENDING) — phạm vi tự duyệt cặp khớp (2026-11-30). */
     @Query("""
         SELECT DISTINCT t.transportReport.reportDate FROM TransportReportTrip t LEFT JOIN t.cargoType ct
-        WHERE t.status = com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.PENDING
+        WHERE t.status = com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.PENDING AND t.transportReport.outsourced = false
           AND (ct IS NULL OR UPPER(TRIM(ct.code)) <> 'DAXIT.NK')
         """)
     List<LocalDate> findDistinctPendingReportDates();
@@ -133,6 +136,7 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
     @Query("""
         SELECT max(r.reportDate) FROM TransportReport r
         WHERE r.reportDate <= :date
+          AND r.outsourced = false
           AND EXISTS (SELECT 1 FROM TransportReportTrip t WHERE t.transportReport = r
                       AND t.status <> com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT)
         """)

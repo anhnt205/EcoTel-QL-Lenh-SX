@@ -33,7 +33,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/transport-reports")
+// Hai màn Nội bộ / Thuê ngoài dùng chung bộ API này; đường dẫn quyết định kênh và quyền (PermissionFilter, TransportChannel)
+@RequestMapping({"/api/transport-reports", "/api/outsourced-transport-reports"})
 @RequirePermission(resource = "transport-reports")
 @RequiredArgsConstructor
 public class TransportReportController {

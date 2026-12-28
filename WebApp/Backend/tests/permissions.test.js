@@ -236,7 +236,7 @@ describe('Phạm vi dữ liệu (2026-12-08): Dữ liệu của chính người 
         const rows = [scoped('tk-entry-transport', 'own'), scoped('tk-reconciliation', 'all'), row('tk-entry-mining', false, true, false, false)];
         const emp = withGrant(rows, null, { role: 'employee' });
         expect(toTkScopes(effectivePermissions(emp), emp)).toEqual({
-            'transport-reports': 'own', 'excavation-reports': 'unit', reconciliation: 'all',
+            'transport-reports': 'own', 'excavation-reports': 'unit', reconciliation: 'all', 'outsourced-transport-reports': 'unit',
         });
         const mgr = withGrant(rows, null, { role: 'manager' });
         expect(toTkScopes(effectivePermissions(mgr), mgr)['excavation-reports']).toBe('all');
@@ -246,12 +246,12 @@ describe('Phạm vi dữ liệu (2026-12-08): Dữ liệu của chính người 
         const u = withGrant([scoped('tk-reconciliation', 'own'), scoped('tk-trip-report', 'unit')], null, { role: 'employee' });
         expect(toTkScopes(effectivePermissions(u), u).reconciliation).toBe('unit');
         const adm = usr({ role: 'admin' });
-        expect(Object.values(toTkScopes(effectivePermissions(adm), adm))).toEqual(['all', 'all', 'all']);
+        expect(Object.values(toTkScopes(effectivePermissions(adm), adm))).toEqual(['all', 'all', 'all', 'all']);
     });
 
     test('danh sách module: chỉ module dữ liệu chuyến có Phạm vi dữ liệu', () => {
         const keys = MODULE_KEYS.filter((k) => MODULE_BY_KEY[k].dataScope);
-        expect(keys.sort()).toEqual(['tk-entry-mining', 'tk-entry-transport', 'tk-reconciliation', 'tk-trip-report']);
+        expect(keys.sort()).toEqual(['tk-entry-mining', 'tk-entry-transport', 'tk-entry-transport-outsourced', 'tk-reconciliation', 'tk-trip-report']);
     });
 });
 
@@ -267,7 +267,7 @@ describe('Phạm vi dữ liệu của PHÒNG BAN (2026-12-09): "cả phòng th�
 
     test('phòng ban chọn Toàn bộ → Nhân viên thấy toàn bộ, kể cả khi chức vụ chưa phân quyền', () => {
         const configured = inDept([view('tk-entry-transport'), view('tk-reconciliation')], 'all');
-        expect(scopesOf(configured)).toEqual({ 'transport-reports': 'all', 'excavation-reports': 'all', reconciliation: 'all' });
+        expect(scopesOf(configured)).toEqual({ 'transport-reports': 'all', 'outsourced-transport-reports': 'all', 'excavation-reports': 'all', reconciliation: 'all' });
         const legacy = usr({ role: 'employee', department: { _id: 'd1', dataScope: 'all' } });
         expect(scopesOf(legacy)['transport-reports']).toBe('all');
     });

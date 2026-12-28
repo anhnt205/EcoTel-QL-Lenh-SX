@@ -4,6 +4,7 @@ import api from "@/config/api.config";
 import { fetchAllPages } from "@/lib/fetchAllPages";
 import { isRodaStatus, loadStatusToLevel, rodaLabel, withDefaultExcavationArea } from "../shared/constants.ts";
 import { resolveCatalog, resolveDevice } from "../shared/smartEntryLogic.ts";
+import { transportApi } from "../shared/transportChannel.ts";
 import { integerOrNull, numberOrNull } from "../shared/zeroSafe.ts";
 import type {
   TransportSessionDraft,
@@ -575,7 +576,7 @@ export async function createTransportReport(
   payload: TransportReportRequest,
 ): Promise<ApiResponse<TransportReportResponse>> {
   const validatedPayload = transportReportRequestSchema.parse(payload);
-  const res = await api.post("/transport-reports", validatedPayload);
+  const res = await api.post(transportApi(), validatedPayload);
   return res.data;
 }
 
@@ -609,13 +610,13 @@ export async function fetchTransportReports(params: {
     // Không chỉ định trang → tải HẾT (trước đây chỉ nhận trang đầu 20 phiếu, xem lib/fetchAllPages.ts)
     let wrapper: any = null;
     const merged = await fetchAllPages<TransportReportResponse>(async (page, size) => {
-      const r = await api.get("/transport-reports", { params: { ...queryParams, page, size } });
+      const r = await api.get(transportApi(), { params: { ...queryParams, page, size } });
       wrapper = r.data;
       return r.data?.data;
     });
     return { ...(wrapper ?? {}), data: merged } as ApiResponse<PageResponse<TransportReportResponse>>;
   }
-  const res = await api.get("/transport-reports", { params: queryParams });
+  const res = await api.get(transportApi(), { params: queryParams });
   return res.data;
 }
 
@@ -625,13 +626,13 @@ export async function fetchTransportReports(params: {
 export async function fetchTransportReportById(
   id: number,
 ): Promise<ApiResponse<TransportReportResponse>> {
-  const res = await api.get(`/transport-reports/${id}`);
+  const res = await api.get(`${transportApi()}/${id}`);
   return res.data;
 }
 
 /** NHIỀU phiếu trong MỘT yêu cầu (2026-12-08 — mở "Chỉnh sửa" nhiều dòng; trước gọi GET /{id} cho từng phiếu). */
 export async function fetchTransportReportsByIds(ids: number[]): Promise<TransportReportResponse[]> {
-  const res = await api.post("/transport-reports/by-ids", ids);
+  const res = await api.post(`${transportApi()}/by-ids`, ids);
   return (res.data?.data as TransportReportResponse[]) ?? [];
 }
 
@@ -641,7 +642,7 @@ export async function fetchTransportReportsByIds(ids: number[]): Promise<Transpo
 export async function fetchTransportTripById(
   tripId: number,
 ): Promise<ApiResponse<TransportReportTripResponse>> {
-  const res = await api.get(`/transport-reports/trips/${tripId}`);
+  const res = await api.get(`${transportApi()}/trips/${tripId}`);
   return res.data;
 }
 
@@ -653,7 +654,7 @@ export async function updateTransportReport(
   payload: TransportReportRequest,
 ): Promise<ApiResponse<TransportReportResponse>> {
   const validatedPayload = transportReportRequestSchema.parse(payload);
-  const res = await api.put(`/transport-reports/${id}`, validatedPayload);
+  const res = await api.put(`${transportApi()}/${id}`, validatedPayload);
   return res.data;
 }
 
@@ -663,7 +664,7 @@ export async function updateTransportReport(
 export async function deleteTransportReport(
   id: number,
 ): Promise<ApiResponse<void>> {
-  const res = await api.delete(`/transport-reports/${id}`);
+  const res = await api.delete(`${transportApi()}/${id}`);
   return res.data;
 }
 
@@ -676,7 +677,7 @@ export async function bulkCreateTransportReports(
   const validatedPayloads = z
     .array(transportReportRequestSchema)
     .parse(payloads);
-  const res = await api.post("/transport-reports/bulk", validatedPayloads);
+  const res = await api.post(`${transportApi()}/bulk`, validatedPayloads);
   return res.data;
 }
 
@@ -690,7 +691,7 @@ export async function bulkUpdateTransportReports(
     id: item.id,
     data: transportReportRequestSchema.parse(item.data),
   }));
-  const res = await api.put("/transport-reports/bulk", validatedItems);
+  const res = await api.put(`${transportApi()}/bulk`, validatedItems);
   return res.data;
 }
 
@@ -707,7 +708,7 @@ export async function updateTransportTrip(
   payload: TransportReportTripUpdateRequest,
 ): Promise<ApiResponse<TransportReportTripResponse>> {
   const validatedPayload = transportReportTripUpdateRequestSchema.parse(payload);
-  const res = await api.put(`/transport-reports/trips/${tripId}`, validatedPayload);
+  const res = await api.put(`${transportApi()}/trips/${tripId}`, validatedPayload);
   return res.data;
 }
 
@@ -717,7 +718,7 @@ export async function updateTransportTrip(
 export async function deleteTransportTrip(
   tripId: number,
 ): Promise<ApiResponse<void>> {
-  const res = await api.delete(`/transport-reports/trips/${tripId}`);
+  const res = await api.delete(`${transportApi()}/trips/${tripId}`);
   return res.data;
 }
 
@@ -731,7 +732,7 @@ export async function bulkUpdateTransportTrips(
     id: item.id,
     data: transportReportTripRequestSchema.parse(item.data),
   }));
-  const res = await api.put("/transport-reports/trips/bulk", validatedItems);
+  const res = await api.put(`${transportApi()}/trips/bulk`, validatedItems);
   return res.data;
 }
 
@@ -741,7 +742,7 @@ export async function bulkUpdateTransportTrips(
 export async function bulkDeleteTransportTrips(
   ids: number[],
 ): Promise<ApiResponse<BulkDeleteResponse>> {
-  const res = await api.delete("/transport-reports/trips/bulk", { data: { ids } });
+  const res = await api.delete(`${transportApi()}/trips/bulk`, { data: { ids } });
   return res.data;
 }
 
@@ -751,7 +752,7 @@ export async function bulkDeleteTransportTrips(
 export async function bulkDeleteTransportReports(
   ids: number[],
 ): Promise<ApiResponse<BulkDeleteResponse>> {
-  const res = await api.delete("/transport-reports/bulk", { data: { ids } });
+  const res = await api.delete(`${transportApi()}/bulk`, { data: { ids } });
   return res.data;
 }
 
@@ -759,7 +760,7 @@ export async function bulkDeleteTransportReports(
  * Gọi API DELETE /api/transport-reports/fuel/bulk — xoá SỐ NHIÊN LIỆU của các ca, chuyến giữ nguyên (Bảng báo nhiên liệu, 2026-12-22)
  */
 export async function bulkClearTransportFuel(ids: number[]): Promise<ApiResponse<BulkDeleteResponse>> {
-  const res = await api.delete("/transport-reports/fuel/bulk", { data: { ids } });
+  const res = await api.delete(`${transportApi()}/fuel/bulk`, { data: { ids } });
   return res.data;
 }
 
@@ -787,7 +788,7 @@ export async function exportTransportReports(params: {
       delete queryParams.deviceIds;
     }
   }
-  const res = await api.get("/transport-reports/export", {
+  const res = await api.get(`${transportApi()}/export`, {
     params: queryParams,
     responseType: "blob",
   });
@@ -797,7 +798,7 @@ export async function exportTransportReports(params: {
 /** POST /api/transport-reports/export-selected — chỉ các chuyến đã tick (2026-12-05). */
 /** `grid` = bộ lọc + sắp xếp của bảng đang xem → máy chủ xếp hàng của file đúng thứ tự bảng (2026-12-09). */
 export async function exportSelectedTransportReports(body: { fromDate: string; toDate: string; tripIds: number[]; grid?: unknown; all?: boolean }): Promise<Blob> {
-  const res = await api.post("/transport-reports/export-selected", body, { responseType: "blob" });
+  const res = await api.post(`${transportApi()}/export-selected`, body, { responseType: "blob" });
   return res.data;
 }
 
@@ -811,7 +812,7 @@ export async function importTransportReports(
   const formData = new FormData();
   formData.append("file", file);
   formData.append("removed", removed);
-  const res = await api.post("/transport-reports/import", formData, {
+  const res = await api.post(`${transportApi()}/import`, formData, {
     headers: {
       "Content-Type": "multipart/form-data",
     },
@@ -938,7 +939,7 @@ export function useTransportReportsQuery(
   options?: { enabled?: boolean },
 ) {
   return useQuery({
-    queryKey: ["transportReports", params],
+    queryKey: ["transportReports", transportApi(), params],
     queryFn: () => fetchTransportReports(params),
     enabled: options?.enabled ?? true,
   });
@@ -1021,6 +1022,6 @@ export function useBulkDeleteTransportTripsMutation() {
  * Chuyến không phải nháp bị bỏ qua. Trả về số chuyến đã báo.
  */
 export async function submitTransportTrips(tripIds: number[]): Promise<number> {
-  const res = await api.put("/transport-reports/trips/submit", { ids: tripIds });
+  const res = await api.put(`${transportApi()}/trips/submit`, { ids: tripIds });
   return Number(res.data?.data ?? 0);
 }

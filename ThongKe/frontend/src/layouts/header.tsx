@@ -135,7 +135,14 @@ export function Header() {
             }
           >
             <Truck className="h-4 w-4 mr-0.5" />
-            Nhập liệu Vận tải
+            Nhập liệu Vận tải (Nội bộ)
+          </NavLink>
+          <NavLink
+            to={ROUTES.DATA_ENTRY.TRANSPORT_OUTSOURCED}
+            className={({ isActive }) => navItemClass(isActive)}
+          >
+            <Truck className="h-4 w-4 mr-0.5" />
+            Nhập liệu Vận tải (Thuê ngoài)
           </NavLink>
 
           {/* Nhập liệu phân xưởng ∨ — Sàng tuyển tiêu thụ / Khoan / Cơ khí cầu đường (2026-12-09; danh sách theo ENTRY_CONFIGS) */}
@@ -336,7 +343,15 @@ export function Header() {
                   className="flex items-center gap-2 px-2 py-2 text-sm font-medium"
                 >
                   <Truck className="h-4 w-4 text-emerald-600" /> Nhập liệu Vận
-                  tải
+                  tải (Nội bộ)
+                </NavLink>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <NavLink
+                  to={ROUTES.DATA_ENTRY.TRANSPORT_OUTSOURCED}
+                  className="flex items-center gap-2 px-2 py-2 text-sm font-medium"
+                >
+                  <Truck className="h-4 w-4 text-slate-500" /> Nhập liệu Vận tải (Thuê ngoài)
                 </NavLink>
               </DropdownMenuItem>
               {WORKSHOP_ENTRY_CONFIGS.map((c) => (

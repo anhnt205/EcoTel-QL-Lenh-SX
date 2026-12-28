@@ -51,7 +51,10 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
   },
   {
     label: "Nhập liệu Vận tải",
-    items: [{ resource: "transport-reports", label: "Nhập liệu Vận tải" }],
+    items: [
+      { resource: "transport-reports", label: "Nhập liệu Vận tải (Nội bộ)" },
+      { resource: "outsourced-transport-reports", label: "Nhập liệu Vận tải (Thuê ngoài)" },
+    ],
   },
   // 2026-12-09: Nhập liệu phân xưởng (modules/deptentry) — resource khớp PermissionResources phía máy chủ
   {

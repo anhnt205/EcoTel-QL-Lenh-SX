@@ -18,6 +18,7 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
         SELECT r.reportDate AS reportDate, r.shift.name AS shift, r.vehicle.code AS code, r.fuelBeginning AS beginning, r.fuelReceived AS received, r.fuelEnding AS ending
         FROM TransportReport r
         WHERE r.reportDate BETWEEN :fromDate AND :toDate
+          AND r.outsourced = false
           AND (r.fuelBeginning IS NOT NULL OR r.fuelReceived IS NOT NULL OR r.fuelEnding IS NOT NULL)
           AND EXISTS (SELECT t.id FROM TransportReportTrip t WHERE t.transportReport = r
                       AND t.status <> com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT)
@@ -47,15 +48,23 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
            OR (r.vehicle.department.id = :departmentId
                AND NOT EXISTS (SELECT t2.id FROM TransportReportTrip t2
                                WHERE t2.transportReport = r AND t2.createdBy.department IS NOT NULL)))
+      AND r.outsourced = :outsourced
     ORDER BY r.reportDate DESC, r.id DESC
     """)
-    Page<Long> searchIds(
+    Page<Long> searchIdsIn(
             @Param("fromDate") LocalDate fromDate,
             @Param("toDate") LocalDate toDate,
             @Param("shiftIds") List<Long> shiftIds,
             @Param("deviceIds") List<Long> deviceIds,
             @Param("departmentId") Long departmentId,
+            @Param("outsourced") boolean outsourced,
             Pageable pageable);
+
+    /** Theo kênh Nội bộ / Thuê ngoài của yêu cầu đang chạy (TransportChannel). */
+    default Page<Long> searchIds(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> deviceIds,
+                                 Long departmentId, Pageable pageable) {
+        return searchIdsIn(fromDate, toDate, shiftIds, deviceIds, departmentId, com.ecotel.thong_ke_cao_son.security.TransportChannel.outsourced(), pageable);
+    }
 
     /** Phạm vi "Dữ liệu của chính người dùng" (2026-12-08): phiếu có ít nhất 1 chuyến do {@code creatorId} nhập. */
     @Query("""
@@ -64,15 +73,22 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
       AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
       AND (:deviceIds IS NULL OR r.vehicle.id IN :deviceIds)
       AND EXISTS (SELECT t.id FROM TransportReportTrip t WHERE t.transportReport = r AND t.createdBy.id = :creatorId)
+      AND r.outsourced = :outsourced
     ORDER BY r.reportDate DESC, r.id DESC
     """)
-    Page<Long> searchIdsByCreator(
+    Page<Long> searchIdsByCreatorIn(
             @Param("fromDate") LocalDate fromDate,
             @Param("toDate") LocalDate toDate,
             @Param("shiftIds") List<Long> shiftIds,
             @Param("deviceIds") List<Long> deviceIds,
             @Param("creatorId") Long creatorId,
+            @Param("outsourced") boolean outsourced,
             Pageable pageable);
+
+    default Page<Long> searchIdsByCreator(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> deviceIds,
+                                          Long creatorId, Pageable pageable) {
+        return searchIdsByCreatorIn(fromDate, toDate, shiftIds, deviceIds, creatorId, com.ecotel.thong_ke_cao_son.security.TransportChannel.outsourced(), pageable);
+    }
 
     @Query("""
         SELECT r FROM TransportReport r
@@ -84,14 +100,26 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
         """)
     List<TransportReport> findAllByIdWithDetails(@Param("ids") List<Long> ids);
 
-    /** Phiếu CHƯA gán thẻ lương (employee_id NULL) của (ngày, ca, xe) — chỉ có một (chỉ mục V49). */
-    Optional<TransportReport> findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNull(LocalDate reportDate, Long shiftId, Long vehicleId);
+    Optional<TransportReport> findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNullAndOutsourced(
+            LocalDate reportDate, Long shiftId, Long vehicleId, boolean outsourced);
 
-    Optional<TransportReport> findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(
-            LocalDate reportDate, Long shiftId, Long vehicleId, Long employeeId);
+    Optional<TransportReport> findByReportDateAndShiftIdAndVehicleIdAndEmployeeIdAndOutsourced(
+            LocalDate reportDate, Long shiftId, Long vehicleId, Long employeeId, boolean outsourced);
 
-    /** Phiếu Vận tải của xe trong ca (mọi Thẻ lương) — bổ sung chuyến từ Đối chiếu lấy lái xe theo phiếu đã có (2026-12-04). */
-    List<TransportReport> findByReportDateAndShiftIdAndVehicleId(LocalDate reportDate, Long shiftId, Long vehicleId);
+    /** Phiếu CHƯA gán thẻ lương (employee_id NULL) của (ngày, ca, xe) trong kênh đang chạy — chỉ có một (chỉ mục V76). */
+    default Optional<TransportReport> findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNull(LocalDate reportDate, Long shiftId, Long vehicleId) {
+        return findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNullAndOutsourced(reportDate, shiftId, vehicleId, com.ecotel.thong_ke_cao_son.security.TransportChannel.outsourced());
+    }
+
+    default Optional<TransportReport> findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(
+            LocalDate reportDate, Long shiftId, Long vehicleId, Long employeeId) {
+        return findByReportDateAndShiftIdAndVehicleIdAndEmployeeIdAndOutsourced(reportDate, shiftId, vehicleId, employeeId, com.ecotel.thong_ke_cao_son.security.TransportChannel.outsourced());
+    }
+
+    /** Phiếu Vận tải NỘI BỘ của xe trong ca (mọi Thẻ lương) — bổ sung chuyến từ Đối chiếu lấy lái xe theo phiếu đã có (2026-12-04). */
+    @Query("SELECT r FROM TransportReport r WHERE r.reportDate = :reportDate AND r.shift.id = :shiftId AND r.vehicle.id = :vehicleId AND r.outsourced = false")
+    List<TransportReport> findByReportDateAndShiftIdAndVehicleId(
+            @Param("reportDate") LocalDate reportDate, @Param("shiftId") Long shiftId, @Param("vehicleId") Long vehicleId);
 
     @Query("""
     SELECT r.id FROM TransportReport r
@@ -104,12 +132,18 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
            OR (r.vehicle.department.id = :departmentId
                AND NOT EXISTS (SELECT t2.id FROM TransportReportTrip t2
                                WHERE t2.transportReport = r AND t2.createdBy.department IS NOT NULL)))
+      AND r.outsourced = :outsourced
     ORDER BY r.reportDate DESC, r.id DESC
     """)
-    List<Long> searchAllIds(
+    List<Long> searchAllIdsIn(
             @Param("fromDate") LocalDate fromDate,
             @Param("toDate") LocalDate toDate,
             @Param("shiftIds") List<Long> shiftIds,
             @Param("deviceIds") List<Long> deviceIds,
-            @Param("departmentId") Long departmentId);
+            @Param("departmentId") Long departmentId,
+            @Param("outsourced") boolean outsourced);
+
+    default List<Long> searchAllIds(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> deviceIds, Long departmentId) {
+        return searchAllIdsIn(fromDate, toDate, shiftIds, deviceIds, departmentId, com.ecotel.thong_ke_cao_son.security.TransportChannel.outsourced());
+    }
 }

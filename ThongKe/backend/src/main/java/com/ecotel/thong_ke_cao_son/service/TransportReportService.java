@@ -14,6 +14,7 @@ import com.ecotel.thong_ke_cao_son.exception.ForbiddenException;
 import com.ecotel.thong_ke_cao_son.exception.ResourceNotFoundException;
 import com.ecotel.thong_ke_cao_son.security.AppUserDetails;
 import com.ecotel.thong_ke_cao_son.security.SecurityUtils;
+import com.ecotel.thong_ke_cao_son.security.TransportChannel;
 import com.ecotel.thong_ke_cao_son.model.ExcavationArea;
 import com.ecotel.thong_ke_cao_son.model.ReceivingPoint;
 import com.ecotel.thong_ke_cao_son.repository.UnloadingPointRepository;
@@ -78,14 +79,23 @@ public class TransportReportService {
         }
     }
 
+    /** Phiếu chỉ đọc/sửa/xoá được từ đúng màn của nó (Nội bộ / Thuê ngoài, 2026-12-28) — sai màn coi như không có. */
+    private static void assertChannel(TransportReport report) {
+        if (report.isOutsourced() != TransportChannel.outsourced()) {
+            throw new ResourceNotFoundException("Không tìm thấy báo cáo: " + report.getId());
+        }
+    }
+
     /** 2026-12-03 (chủ dự án): đơn vị của chuyến = đơn vị NGƯỜI NHẬP; chuyến cũ chưa ghi người nhập → đơn vị của xe. */
     private void assertTripAccess(TransportReportTrip trip) {
+        assertChannel(trip.getTransportReport());
         assertDepartmentAccess(TripOwnership.scopeDepartmentId(trip.getCreatedBy(),
                 trip.getTransportReport().getVehicle().getDepartment()));
     }
 
     /** Phiếu thuộc đơn vị người nhập các chuyến của nó (chuyến đầu tiên có ghi người nhập); phiếu cũ → đơn vị của xe. */
     private void assertReportAccess(TransportReport report) {
+        assertChannel(report);
         User creator = report.getTrips() == null ? null : report.getTrips().stream()
                 .map(TransportReportTrip::getCreatedBy).filter(Objects::nonNull).findFirst().orElse(null);
         assertDepartmentAccess(TripOwnership.scopeDepartmentId(creator, report.getVehicle().getDepartment()));
@@ -602,7 +612,7 @@ public class TransportReportService {
     @Transactional(readOnly = true)
     public void assertCanDeleteFromExcel(List<Long> tripIds) {
         AppUserDetails me = SecurityUtils.currentUser();
-        if (me == null || !me.hasPermission("transport-reports", "d")) {
+        if (me == null || !me.hasPermission(TransportChannel.resource(), "d")) {
             throw new ForbiddenException("Bạn không có quyền xoá báo chuyến Vận tải");
         }
         List<TransportReportTrip> trips = transportReportTripRepository.findAllById(tripIds);
@@ -613,7 +623,7 @@ public class TransportReportService {
 
     private void assertCanUpdate() {
         AppUserDetails me = SecurityUtils.currentUser();
-        if (me == null || !me.hasPermission("transport-reports", "u")) {
+        if (me == null || !me.hasPermission(TransportChannel.resource(), "u")) {
             throw new ForbiddenException("Bạn không có quyền sửa báo chuyến Vận tải — file chỉ thêm được chuyến mới");
         }
     }
