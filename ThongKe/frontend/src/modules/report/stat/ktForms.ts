@@ -390,7 +390,10 @@ function pxvt04Spec(survey: boolean): CrossSpec {
       // công thức Excel: đá bunke (DaBunKe) và đất đổ bồi trộn bùn (Dat.dbtb) — m3, tấn tính vào Đất công nghệ; Tkm tính vào Đất HSB
       const [hsb, cn, bunke, dbtb] = [is4aLine("Dat HSB"), is4aLine("Dat.CN"), is4aLine("DaBunKe"), is4aLine("Dat.dbtb")];
       const moved = (l: CrossLine) => bunke(l) || dbtb(l);
+      // cột đất gia cố đường nhận cả 4a "PCMB" lẫn "GCĐ" (nơi nhận tải "…Gia cố đường")
+      const gcd = is4aLine("GCĐ");
       const earth = ([v, name]: [string, string]) => {
+        if (v === "PCMB") return triple3("Đất đá", name, (l: CrossLine) => is4aLine(v)(l) || gcd(l));
         if (v !== "Dat HSB" && v !== "Dat.CN") return triple3("Đất đá", name, is4aLine(v));
         const isCn = v === "Dat.CN";
         const vol = (l: CrossLine) => (isCn ? cn(l) || moved(l) : hsb(l));
@@ -407,7 +410,7 @@ function pxvt04Spec(survey: boolean): CrossSpec {
       ];
     },
     footnote:
-      "Cột theo giá trị cột 4a của chuyến (4a = CLH mẫu 4a của chủng loại hàng, đổi theo Mã vỉa của nhóm vỉa: PCMB, KPMB, PA, daxit, Dat.dbtb). " +
+      "Cột theo giá trị cột 4a của chuyến (4a = CLH mẫu 4a của chủng loại hàng, đổi theo Mã vỉa của nhóm vỉa: PCMB, GCĐ, KPMB, PA, daxit, Dat.dbtb). " +
       "Đá bunke và đất đổ bồi trộn bùn: m3, tấn vào Đất công nghệ, Tkm vào Đất HSB (theo file Excel). " +
       "Chuyến có 4a ngoài các cột trên vẫn nằm trong Tổng đất / Tổng tấn / Tổng Tkm. Cung độ BQ = Tkm ÷ tấn. Ca xe theo Báo cáo Ca xe sản xuất.",
     signers: ["Người lập biểu", "Quản đốc", "Đại diện các tổ xe"],

@@ -56,13 +56,14 @@ public class PivotBuilderService {
             + " WHEN right(" + G + ", 4) ILIKE 'PCMB' THEN 'PCMB'"
             + " WHEN right(" + G + ", 4) ILIKE 'KPMB' THEN 'KPMB'"
             + " WHEN right(" + G + ", 2) ILIKE 'PA' THEN 'PA'"
+            + " WHEN normalize(" + G + ", NFC) ILIKE '%Gia cố đường' THEN 'GCĐ'"
             + " WHEN lower(btrim(COALESCE(pr.cargo_code, ''))) = 'xitnk' THEN 'daxit'"
             + " ELSE '' END)";
     private static final String CLH_4A = "(CASE"
-            + " WHEN " + MA_VIA + " IN ('KPMB', 'PCMB', 'PA', 'daxit') THEN " + MA_VIA
+            + " WHEN " + MA_VIA + " IN ('KPMB', 'PCMB', 'PA', 'GCĐ', 'daxit') THEN " + MA_VIA
             + " WHEN " + MA_VIA + " = 'PA.BUN' AND m4.code = 'Dat.CN' THEN 'Dat.dbtb'"
             + " ELSE COALESCE(m4.code, '') END)";
-    private static final String CLH_5A = "(CASE WHEN " + CLH_4A + " IN ('KPMB', 'PCMB', 'PA') THEN " + CLH_4A
+    private static final String CLH_5A = "(CASE WHEN " + CLH_4A + " IN ('KPMB', 'PCMB', 'PA', 'GCĐ') THEN " + CLH_4A
             + " ELSE COALESCE(m5.code, '') END)";
 
     public static final List<Dim> DIMS = List.of(

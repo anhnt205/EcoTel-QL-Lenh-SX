@@ -146,6 +146,7 @@ const addTo = (acc: Acc, k: string, v: number | null | undefined) => {
 function accumulate(lines: CrossLine[], measures: [string, string, string]): Acc {
   const acc: Acc = new Map();
   const byCode = new Map(PXVT04_GROUPS.map((g) => [foldVi(g.code).trim(), g.code]));
+  byCode.set("gcd", "PCMB"); // 4a "GCĐ" (nơi nhận tải "…Gia cố đường") cộng cùng cột đất gia cố đường
   for (const l of lines) {
     const raw = foldVi(l.x?.clh4a).trim();
     // công thức Excel: đá bunke và đất đổ bồi trộn bùn — m3, tấn vào cột Đất công nghệ; Tkm vào cột Đất HSB

@@ -44,6 +44,14 @@ class CargoCodingClh4a5aTest {
     }
 
     @Test
+    void giaCoDuongThiLaGcdCa5aLan4a() {
+        assertThat(CargoCoding.seamKind("11.ĐCS.Gia cố đường", "")).isEqualTo("GCĐ");
+        assertThat(CargoCoding.seamKind("11.ĐCS.GIA CỐ ĐƯỜNG ", "xitNK")).isEqualTo("GCĐ");
+        assertThat(CargoCoding.seamKind("Gia cố đường.11.ĐCS", "")).isEmpty();
+        assertThat(tinh("11.ĐCS.Gia cố đường", "", "DatCN", "Dat.CN")).containsExactly("GCĐ", "GCĐ");
+    }
+
+    @Test
     void daxitChiDoi4a() {
         assertThat(tinh("Sang2.CS", "xitNK", "xitNK", "ThanSX")).containsExactly("xitNK", "daxit");
     }

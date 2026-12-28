@@ -81,6 +81,16 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
     expect(row("Trong đó đất đổ bồi trộn bùn").cells[at("TỔNG PXVT4", "Chuyến")]).toBe(4);
   });
 
+  it('5a "GCĐ" (nơi nhận tải "…Gia cố đường") cộng cùng khối đất gia cố đường với PCMB', () => {
+    const g = buildCross(spec, toLines(spec, [
+      { keys: ["P9.", "CAT777E_C", "PCMB", "PCMB", "", "CTKT1", "PXVT1"], values: [1, 30, 90] },
+      { keys: ["P9.", "CAT777E_C", "GCĐ", "GCĐ", "", "CTKT1", "PXVT1"], values: [2, 60, 180] },
+    ]).lines);
+    const col = g.columns.findIndex((c) => c.h1 === "TỔNG PXVT1" && c.h3 === "m3");
+    expect(g.rows.find((r) => r.label === "Đất CN gia cố đường do sụt lún")!.cells[col]).toBe(90);
+    expect(g.rows.some((r) => r.label.startsWith("Chưa gán"))).toBe(false);
+  });
+
   it("6A: mục I (dòng a-d + máy), II đủ 10 nhóm như mẫu; cám từng mã; NKCN đánh a, b…", () => {
     const s = KT_SPECS["6A-TD"];
     // keys như trên — values: tripCount, surveyTon, surveyTkm

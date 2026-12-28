@@ -27,6 +27,8 @@ public final class CargoCoding {
             List.of("Sàng 3.CS", "Sàng 1.CS", "Sàng 2B.CS");
 
     private static final String KPMB = "KPMB";
+    /** Mã vỉa / 4a / 5a của đất gia cố đường do sụt lún (2026-12-28). */
+    private static final String GCD = "GCĐ";
 
     /**
      * {@code BT5} — Mã hoá hàng.
@@ -91,6 +93,7 @@ public final class CargoCoding {
      * IF(RIGHT(G,6)="PA.BUN","PA.BUN", IF(RIGHT(G,9)="CẠP LĐ+80","CẠP LĐ+80", IF(RIGHT(G,4)="PCMB","PCMB",
      *   IF(RIGHT(G,4)="KPMB","KPMB", IF(RIGHT(G,2)="PA","PA", IF(BT="xitNK","daxit",""))))))
      * </pre>
+     * Thêm 2026-12-28 (chủ dự án): nơi nhận tải kết thúc "Gia cố đường" → "GCĐ" (4a và 5a cũng là GCĐ).
      * G = nơi nhận tải, BT = mã hoá hàng. Không lưu vào cột {@code seam_kpmb} (cột đó vẫn chỉ KPMB/rỗng).
      */
     public static String seamKind(String receivingPoint, String cargoCode) {
@@ -100,6 +103,7 @@ public final class CargoCoding {
         if (endsWith(g, "PCMB")) return "PCMB";
         if (endsWith(g, KPMB)) return KPMB;
         if (endsWith(g, "PA")) return "PA";
+        if (endsWith(g, "Gia cố đường")) return GCD;
         if ("xitNK".equalsIgnoreCase(trim(cargoCode))) return "daxit";
         return "";
     }
@@ -111,6 +115,7 @@ public final class CargoCoding {
     public static String clh4a(String seamKind, String mau4a) {
         if (KPMB.equals(seamKind)) return KPMB;
         if ("PCMB".equals(seamKind)) return "PCMB";
+        if (GCD.equals(seamKind)) return GCD;
         if ("PA.BUN".equals(seamKind) && "Dat.CN".equalsIgnoreCase(trim(mau4a))) return "Dat.dbtb";
         if ("PA".equals(seamKind)) return "PA";
         if ("daxit".equals(seamKind)) return "daxit";
@@ -121,6 +126,7 @@ public final class CargoCoding {
     public static String clh5a(String clh4a, String mau5a) {
         if (KPMB.equals(clh4a)) return KPMB;
         if ("PCMB".equals(clh4a)) return "PCMB";
+        if (GCD.equals(clh4a)) return GCD;
         if ("PA".equals(clh4a)) return "PA";
         return mau5a;
     }

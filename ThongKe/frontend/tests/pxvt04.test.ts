@@ -30,7 +30,8 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
         // keys: chủng loại xe, số xe, Đất/Than, sản phẩm, 4a — values: m3, tấn, Tkm
         raw(["CAT773E_C", "CAT-107", "Đất", "Dat_SX", "Dat HSB"], [100, 260, 1000]),
         raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "dat hsb"], [10, 26, 100]),
-        raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "PCMB"], [5, 13, 50]),
+        raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "PCMB"], [3, 8, 30]),
+        raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "GCĐ"], [2, 5, 20]),
         raw(["CAT777E_C", "CAT-120", "Than", "Than_SX", "ThanSX"], [0, 70, 300]),
         raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "D.la"], [999, 999, 999]), // 4a ngoài mẫu: như Excel, không vào cột / tổng
       ]);

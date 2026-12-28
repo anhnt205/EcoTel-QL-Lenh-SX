@@ -197,14 +197,13 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   },
   t("cargoCode", "Mã hàng hóa", "BT"),
   t("cargoTtlCode", "Mã hàng TTL", "BU"),
-  // 2026-12-28 (chủ dự án: "vỉa KPMB bạn truy công thức của phần mềm rồi hiển thị"): theo đúng công thức cột BV của bảng tính
-  // (máy chủ đã tính sẵn cho cột Mã vỉa — PA.BUN / CẠP LĐ+80 / PCMB / KPMB / PA / daxit); công thức cũ (đuôi Nhóm vỉa = KPMB) giữ làm dự phòng
-  { ...t("seamKpmb", "Vỉa KPMB", "BV"), value: (r) => r.maVia || r.seamKpmb },
+  // 2026-12-28 (chủ dự án: "chuyển cột Vỉa KPMB > Mã vỉa"): một cột duy nhất theo công thức cột BV của bảng tính (máy chủ tính sẵn —
+  // PA.BUN / CẠP LĐ+80 / PCMB / KPMB / PA / GCĐ / daxit); công thức cũ (đuôi Nhóm vỉa = KPMB) giữ làm dự phòng
+  { ...t("maVia", "Mã vỉa", "BV"), value: (r) => r.maVia || r.seamKpmb },
   t("mudMark", "Ký hiệu bùn", "CR"),
   // 2026-12-25 (chủ dự án: "Thêm cột CLH (4a) và CLH (5a) vào 2 bảng Sản lượng thống kê, sau cột Ký hiệu bùn"): lấy từ Chủng loại hàng
   t("clhMau4a", "CLH (4a)"),
   t("clhMau5a", "CLH (5a)"),
-  t("maVia", "Mã vỉa"),
   t("clh4a", "4a"),
   t("clh5a", "5a"),
   n("densityNoMoisture", "Tỷ trọng (không QA)", 3, "CC"),
