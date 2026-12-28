@@ -69,6 +69,18 @@ describe("crossForm: trường phụ + cột tính thêm + nhãn", () => {
     expect(t.rows[1].cells.slice(0, 2)).toEqual([100, 98]);
   });
 
+  it("3A: cột chủng loại hàng theo MÃ của chuyến — hai mã trùng tên thành hai cột, không lấy nhầm mã cũ", () => {
+    const s = KT_SPECS["KT-03A"];
+    expect(crossDims(s).at(-1)).toBe("cargoTypeCode");
+    // shift, vehicle, class, cargoType, 6 trường tuyến, cargoTypeCode — values: tripCount, totalM3, totalTon, totalTkm
+    const keys = (code: string) => ["1", "99", "Đất", "Bùn trộn", "V", "-195", "250", "P11.", "Băng tải.", "4.45", code];
+    const { lines } = toLines(s, [raw(keys("B.TRON"), [2, 40, 100, 400]), raw(keys("DBTron"), [1, 20, 50, 200])]);
+    expect(lines.map((l) => l.col)).toEqual(["B.TRON", "DBTron"]);
+    expect(buildCross(s, lines).columns.filter((c) => c.tag === "route").map((c) => c.h1)).toEqual(["B.TRON", "DBTron"]);
+    // bảng tên → mã của trang có hai mã cùng tên "Bùn trộn" cũng không được đè mã của chuyến
+    expect(buildCross(s, lines, false, { "Bùn trộn": "B.TRON.cũ" }).columns.filter((c) => c.tag === "route").map((c) => c.h1)).toEqual(["B.TRON", "DBTron"]);
+  });
+
   it("B20: Đất SX = băng tải + bãi thải + ĐĐLT; bản không PA bỏ vỉa .PA", () => {
     const rows = [
       // day, product, unloadingPoint, cargoType, loadingPoint — values: totalM3, totalTon, totalTkm
@@ -149,7 +161,7 @@ describe("crossForm: trường phụ + cột tính thêm + nhãn", () => {
 describe("Biểu 4A theo chủng loại hàng, 5A/6A, 7B, 9", () => {
   it("Biểu 9: chỉ giữ chủng loại hàng làm đường; CĐBQ = Tkm ÷ tấn", () => {
     const s = KT_SPECS["KT-9"];
-    expect(crossDims(s)).toEqual(["cargoType", "excavator", "vehicleType"]);
+    expect(crossDims(s)).toEqual(["cargoType", "excavator", "vehicleType", "cargoTypeCode"]); // nhóm theo mã của chuyến (2026-12-28)
     // values: totalM3, totalTon, totalTkm
     const { lines } = toLines(s, [
       raw(["Đất nổ mìn công nghệ (làm đường)", "P14", "CAT777E_C"], [37, 96, 126]),

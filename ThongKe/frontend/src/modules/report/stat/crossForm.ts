@@ -134,8 +134,14 @@ export interface CrossTable {
 }
 
 /** Trường gửi máy chủ, theo thứ tự khoá của mỗi dòng trả về. */
+/**
+ * Biểu có cột / nhóm là chủng loại hàng: lấy thêm MÃ của chính chuyến (dim cuối). Nhiều mã trùng tên (B.TRON / B.TRON.cũ,
+ * ĐĐLT (CBDD) / ĐĐLT.Baichua) nên tra theo tên ra nhầm mã và gộp hai mã làm một.
+ */
+const byCargoCode = (spec: CrossSpec) => spec.colDim === "cargoType" || (spec.groupDim === "cargoType" && !spec.groupOf);
+
 export function crossDims(spec: CrossSpec): string[] {
-  return [...(spec.groupDim ? [spec.groupDim] : []), spec.rowDim, ...(spec.splitClass ? ["class"] : []), spec.colDim, ...(spec.extraDims ?? [])];
+  return [...(spec.groupDim ? [spec.groupDim] : []), spec.rowDim, ...(spec.splitClass ? ["class"] : []), spec.colDim, ...(spec.extraDims ?? []), ...(byCargoCode(spec) ? ["cargoTypeCode"] : [])];
 }
 
 /**
@@ -173,6 +179,7 @@ export function toLines(spec: CrossSpec, raw: { keys: string[]; values: (number 
       spec.measures.forEach((m, j) => (v[m] = num(l.values[j])));
       const line: CrossLine = { group, row, cls, col, v };
       if (spec.extraDims?.length) line.x = Object.fromEntries(spec.extraDims.map((d) => [d, l.keys[i++] ?? ""]));
+      const cargoCode = byCargoCode(spec) ? (l.keys[i++] ?? "").trim() : "";
       if (spec.derive) for (const [k, f] of Object.entries(spec.derive)) v[k] = f(line);
       // khoá tính: tính cả ba trên dòng gốc rồi mới gán, để rowOf còn thấy nhóm / dòng gốc
       const sec = spec.sectionOf?.(line);
@@ -182,9 +189,15 @@ export function toLines(spec: CrossSpec, raw: { keys: string[]; values: (number 
       if (sec !== undefined) line.sec = sec;
       if (grp !== undefined) line.group = grp;
       if (row2 !== undefined) line.row = row2;
-      return line;
+      return { line, cargoCode };
     })
-    .filter((l): l is CrossLine => !!l && (!spec.keep || spec.keep(l)));
+    .filter((r): r is { line: CrossLine; cargoCode: string } => !!r && (!spec.keep || spec.keep(r.line)))
+    // đổi sang mã SAU khi phân loại: mọi quy tắc chọn dòng vẫn xét theo tên chủng loại hàng
+    .map(({ line, cargoCode }) => {
+      if (cargoCode && spec.colDim === "cargoType") line.col = cargoCode;
+      if (cargoCode && spec.groupDim === "cargoType" && !spec.groupOf) line.group = cargoCode;
+      return line;
+    });
   return { lines, truncated };
 }
 
