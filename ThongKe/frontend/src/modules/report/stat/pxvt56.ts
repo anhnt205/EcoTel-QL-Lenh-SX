@@ -66,7 +66,7 @@ const BLOCKS5: { no: string; label: string; blocks: Block[] }[] = [
         end: [...CN_END, byCargo("Kiểm tra tổng B.DUot.CN", "B.DUot.CN"), by4a("Trong đó đất đổ bồi trộn bùn", "Dat.dbtb"), by4a("Trong đó đá bunke", "DaBunKe")],
       },
       { no: "4", label: "Đất PA", code: "PA", codes: ["pa"], units: UNITS_DAT, machines: true, notes: CN_NOTES, end: CN_END },
-      { no: "5", label: "Đất PCMB", code: "PCMB", codes: ["pcmb"], units: UNITS_DAT, machines: true, notes: CN_NOTES, end: CN_END },
+      { no: "5", label: "Đất CN gia cố đường do sụt lún", code: "PCMB", codes: ["pcmb"], units: UNITS_DAT, machines: true, notes: CN_NOTES, end: CN_END },
       { no: "6", label: "Đất KPMB", code: "KPMB", codes: ["kpmb"], units: UNITS_DAT, machines: true, notes: CN_NOTES, end: CN_END },
     ],
   },

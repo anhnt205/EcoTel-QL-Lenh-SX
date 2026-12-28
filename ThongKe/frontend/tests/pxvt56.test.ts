@@ -60,7 +60,7 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
     expect(shape(t.rows.filter((r) => r.kind === "total" || r.kind === "section" || r.kind === "group"))).toEqual([
       "total||Tổng Cộng",
       "section|A|Vận chuyển đất",
-      "group|1|ĐĐLT từ vỉa", "group|2|Đất CBSX", "group|3|Đất CN", "group|4|Đất PA", "group|5|Đất PCMB", "group|6|Đất KPMB",
+      "group|1|ĐĐLT từ vỉa", "group|2|Đất CBSX", "group|3|Đất CN", "group|4|Đất PA", "group|5|Đất CN gia cố đường do sụt lún", "group|6|Đất KPMB",
       "section|B|Vận chuyển đá xít",
       "group|1|Đá loại từ NK", "group|2|Đá loại từ SPNT",
       "section|C|Chưa gán CLH (5a) của chủng loại hàng",

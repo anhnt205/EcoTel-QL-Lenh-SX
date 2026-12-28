@@ -72,7 +72,7 @@ export const KT_REPORTS: StatReport[] = [
       { kind: "cross", label: "Mẫu 5A — số trắc địa", spec: "5A-TD" },
       { kind: "cross", label: "Theo từng chủng loại hàng", spec: "KT-5A-CT" },
     ],
-    source: `${SL}, chỉ Đất, theo PXVT (chọn ở đầu trang): A. Vận chuyển đất (ĐĐLT từ vỉa, Đất CBSX, Đất CN, Đất PA, Đất PCMB, Đất KPMB), B. Vận chuyển đá xít (Đá loại từ NK / SPNT) — nhóm theo cột 5a, dòng a, b, c theo đơn vị xúc, từng máy xúc; cột = loại xe theo hạng, xe Roda riêng (đúng Excel "MẪU 5A, 6A thêm xe roda").`,
+    source: `${SL}, chỉ Đất, theo PXVT (chọn ở đầu trang): A. Vận chuyển đất (ĐĐLT từ vỉa, Đất CBSX, Đất CN, Đất PA, Đất CN gia cố đường do sụt lún, Đất KPMB), B. Vận chuyển đá xít (Đá loại từ NK / SPNT) — nhóm theo cột 5a, dòng a, b, c theo đơn vị xúc, từng máy xúc; cột = loại xe theo hạng, xe Roda riêng (đúng Excel "MẪU 5A, 6A thêm xe roda").`,
   }),
   r3(7, "6A", {
     name: "Biểu 6A, 6B — Báo cáo sản lượng than (Mẫu 6a) và xe phục vụ (Mẫu 06B)", route: "PXVT → P.KTTCTK", freq: "Tháng",

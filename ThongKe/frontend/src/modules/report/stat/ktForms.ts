@@ -81,7 +81,7 @@ export const isCnLine = (l: CrossLine) => prodOf(l) === "Dat_CN" && !isCnAsSxLin
 /** Nhóm cột đất của mẫu 04A / 04B (cũng dùng để chia dòng 5a, B4). */
 export type EarthKind = "sx" | "thai" | "pcmb" | "cn" | "bun" | "uot" | "dasang";
 export const EARTH_KINDS: [EarthKind, string][] = [
-  ["sx", "Đất sản xuất"], ["thai", "Đất thải"], ["pcmb", "Đất CN PCMB"], ["cn", "Đất công nghệ"], ["bun", "Bùn sản xuất"], ["uot", "Đất ướt"], ["dasang", "Đá sàng"],
+  ["sx", "Đất sản xuất"], ["thai", "Đất thải"], ["pcmb", "Đất CN gia cố đường do sụt lún"], ["cn", "Đất công nghệ"], ["bun", "Bùn sản xuất"], ["uot", "Đất ướt"], ["dasang", "Đá sàng"],
 ];
 export function earthKind(l: CrossLine): EarthKind | null {
   if (!isEarthLine(l)) return null;
@@ -200,7 +200,7 @@ const SPEC_B1: CrossSpec = {
       col(NT, "Đất sản xuất (m3)", "", (l) => isSxLikeLine(l) && !isPaSutLunLine(l) && !isPcmbLine(l), "surveyM3", 1),
       col(NT, "Trong đó KL xử lý bùn moong nằm trong đất SX", "", (l) => isEarthLine(l) && prodOf(l) !== "Dat_TCN" && isBunMoongLine(l), "surveyM3", 1),
       col(NT, "Tổng đất công nghệ xúc xe (m3)", "", (l) => cn(l) || (isProd("Dat_SX")(l) && isPcmbLine(l)), "surveyM3", 1),
-      col(NT, "Trong đó", "Đất CN PCMB (m3)", (l) => prodOf(l) !== "Dat_TCN" && isEarthLine(l) && isPcmbLine(l), "surveyM3", 1),
+      col(NT, "Trong đó", "Đất CN gia cố đường do sụt lún (m3)", (l) => prodOf(l) !== "Dat_TCN" && isEarthLine(l) && isPcmbLine(l), "surveyM3", 1),
       col(NT, "Trong đó", "Đất công nghệ (m3)", (l) => cn(l) && !isPcmbLine(l), "surveyM3", 1),
       col(NT, "Đất P.A xử lý sụt lún (m3)", "", (l) => isProd("Dat_SX")(l) && isPaSutLunLine(l) && !isPcmbLine(l), "surveyM3", 1),
       col(NT, "Đá NK loại từ nhà sàng (m3)", "", (l) => isProd("Dat_TCN")(l) && isFromNkLine(l), "surveyM3", 1),
@@ -266,7 +266,7 @@ const SPEC_B2_MX: CrossSpec = {
     col(NT, "Đất sản xuất (m3)", "", (l) => isSxLikeLine(l) && !isPaSutLunLine(l) && !isBunMoongLine(l), "surveyM3", 1),
     col(NT, "PA Bùn moong (m3)", "", (l) => isEarthLine(l) && prodOf(l) !== "Dat_TCN" && isBunMoongLine(l), "surveyM3", 1),
     col(NT, "Đất P.A (m3)", "", (l) => isProd("Dat_SX")(l) && isPaSutLunLine(l), "surveyM3", 1),
-    col(NT, "Đất công nghệ PCMB (m3)", "", isCnLine, "surveyM3", 1),
+    col(NT, "Đất CN gia cố đường do sụt lún (m3)", "", isCnLine, "surveyM3", 1),
     col(NT, "Đá NK loại từ nhà sàng (m3)", "", (l) => isProd("Dat_TCN")(l) && isFromNkLine(l), "surveyM3", 1),
     col(NT, "Đá loại từ ĐĐLT (m3)", "", (l) => isProd("Dat_TCN")(l) && !isFromNkLine(l), "surveyM3", 1),
     col(NT, "V/c công nghệ (tấn)", "", isProd("Than_CN"), "surveyTon", 1),
@@ -457,7 +457,7 @@ const isMangGaLine = (l: CrossLine) => /mang\s*ga|tuyen\s*4/.test(foldVi(`${l.x?
 const B3_ROW = {
   cbsx: sortKey(1, "1", "Tổng đất CBSX"),
   cn: sortKey(2, "2", "Đất công nghệ"),
-  pcmb: sortKey(3, "3", "Đất CN PCMB"),
+  pcmb: sortKey(3, "3", "Đất CN gia cố đường do sụt lún"),
   pa: sortKey(4, "4", "PA xử lý sụt lún"),
   sang: sortKey(5, "5", "Đá NK loại từ nhà sàng"),
   nk: sortKey(1, "1", "Than nguyên khai vỉa"),

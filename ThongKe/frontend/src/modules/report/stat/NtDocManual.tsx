@@ -72,7 +72,7 @@ export const NT_TEMPLATES: Record<string, Template> = {
     unit: "Công trường khai thác", short: "CTKT", manager: "Quản đốc CTKT",
     tables: [{
       groups: [{ text: "Kế hoạch theo QĐ số 8701", span: 2 }, { text: "Sản lượng nghiệm thu", span: 10 }, { text: "", span: 1 }],
-      head: ["Đất bốc xúc (m3)", "Than sản xuất (tấn)", "Đất sản xuất (m3)", "Trong đó KL xử lý bùn moong nằm trong đất SX", "Tổng đất công nghệ xúc xe (m3)", "Đất CN PCMB (m3)", "Đất công nghệ (m3)", "Đất P.A xử lý sụt lún (m3)", "Đá NK loại từ nhà sàng (m3)", "Đá loại từ ĐĐLT (m3)", "Than sản xuất (tấn)", "V/chuyển công nghệ (tấn)", "Ghi chú"],
+      head: ["Đất bốc xúc (m3)", "Than sản xuất (tấn)", "Đất sản xuất (m3)", "Trong đó KL xử lý bùn moong nằm trong đất SX", "Tổng đất công nghệ xúc xe (m3)", "Đất CN gia cố đường do sụt lún (m3)", "Đất công nghệ (m3)", "Đất P.A xử lý sụt lún (m3)", "Đá NK loại từ nhà sàng (m3)", "Đá loại từ ĐĐLT (m3)", "Than sản xuất (tấn)", "V/chuyển công nghệ (tấn)", "Ghi chú"],
       rows: R([["", "Tổng", 1], [1, "Máy xúc ………"], [2, "Máy xúc ………"], [3, "Máy xúc ………"], [4, "Máy xúc ………"], [5, "Máy xúc ………"], [6, "Máy xúc ………"], [7, "Máy xúc ………"], [8, "Máy xúc ………"]]),
     }],
   },
@@ -127,7 +127,7 @@ export const NT_TEMPLATES: Record<string, Template> = {
       },
       {
         groups: [{ text: "Sản lượng nghiệm thu", span: 7 }],
-        head: ["Đất sản xuất (m3)", "PA Bùn moong (m3)", "Đất P.A (m3)", "Đất công nghệ PCMB (m3)", "Đá NK loại từ nhà sàng (tấn/m3)", "Đá loại từ ĐĐLT (tấn/m3)", "V/c công nghệ (tấn/m3)"],
+        head: ["Đất sản xuất (m3)", "PA Bùn moong (m3)", "Đất P.A (m3)", "Đất CN gia cố đường do sụt lún (m3)", "Đá NK loại từ nhà sàng (tấn/m3)", "Đá loại từ ĐĐLT (tấn/m3)", "V/c công nghệ (tấn/m3)"],
         rows: [["", "Tổng", 1], ["1", "Máy xúc V1"], ["2", "Máy xúc H6"]].map(([no, label, b]) => ({ no: String(no), label: String(label), bold: !!b })),
       },
     ] as Table[],
