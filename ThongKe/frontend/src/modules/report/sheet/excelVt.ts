@@ -3,7 +3,8 @@ import type { Overrides } from "./sheetModel";
 
 /**
  * Số GÕ TAY trong file Excel của biên bản nghiệm thu nhiên liệu từng xe PXVT (2026-12-28): cột AH "nhiên liệu sử dụng" (34) và
- * AE "dầu giải trình" (31). File không có công thức cho hai cột này → nạp sẵn làm số nhập (sửa / dán được). Cột khác vẫn lấy từ phần mềm.
+ * AE "dầu giải trình" (31),
+ * BA "ca xe p-v" (ca xe phục vụ — đặt ở cột 46 của tờ). File không có công thức cho hai cột này → nạp sẵn làm số nhập (sửa / dán được). Cột khác vẫn lấy từ phần mềm.
  * Khoá: mã đầu báo cáo → tháng → tên xe (theo Excel) → { cột: số }.
  */
 const VT_EXCEL = data as unknown as Record<string, Record<string, Record<string, Record<string, number>>>>;

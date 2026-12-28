@@ -1,5 +1,5 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CopyPlus, Download, Eraser, FilePlus2, Pencil, RotateCcw, Save, X } from "lucide-react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CopyPlus, Download, Eraser, FilePlus2, Pencil, RotateCcw, Save, Truck, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,10 @@ import { loadSheetModel } from "./sheetModels";
 import { excelModel, excelMonth } from "./excelMonth";
 import { vtExcelCells } from "./excelVt";
 import { THNL_CODE, thnlBound, thnlRequest } from "./thnl";
+import { VT_ROW_SPECS, VT_SERVICE_COL, VT_TRIPS_COL, vtCellsFromNames, vtInputsByName, type VtInputs } from "./vtDynamic";
+import VtServiceDialog from "./VtServiceDialog";
+import { createCatalogService } from "@/modules/catalog/catalogService";
+import { reportKeyOf } from "../reportKey";
 import { buildRowDynModel, cleanRowLayout, ROW_DYN_SPECS, rowDynLayout, rowDynRequest, rowDynSources, type RowGroup } from "./rowDynamic";
 import { buildTongHopModel, cleanThLayout, loadTongHop, TONG_HOP_CODE, tongHopBound, UNIT_SPECS, type ThSection } from "./tongHop";
 
@@ -47,6 +51,8 @@ const boundOf = (v: VersionDetail | null): Overrides => {
  * Báo cáo dựng từ một sheet Excel mẫu (2026-12-12): bảng đúng bố cục mẫu, ô công thức tự tính, ô còn lại gõ tay.
  * Lưu / phiên bản Ver.NN / cây báo cáo / Tải xuống (Excel) giống các báo cáo khác.
  */
+const headService = createCatalogService<{ id?: number; code?: string }>("/report-heads");
+
 export default function SheetReportPage({
   name,
   code,
@@ -201,7 +207,14 @@ export default function SheetReportPage({
     [code, period, rowDyn, rowJson], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const seeded: Overrides = excel?.cells ?? vtSeed ?? NO_CELLS;
-  const savedCells = saved.data?.savedPeriod === period && (!excel || doc?.excel) ? toCurrent(cellsOf(saved.data.data), sourcesOf(saved.data.data)) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
+  const storedCells = saved.data?.savedPeriod === period && (!excel || doc?.excel) ? toCurrent(cellsOf(saved.data.data), sourcesOf(saved.data.data)) : null;
+  // biên bản từng xe PXVT: bản lưu ghi số gõ tay theo tên xe → đặt lại đúng dòng khi danh sách xe đổi
+  const vtNames = rowDyn?.vt ? rowGroups.flatMap((g) => g.machines) : [];
+  const vtStored = rowDyn?.vt ? (saved.data?.data as { vtInputs?: VtInputs; rowLayout?: unknown } | null | undefined) : undefined;
+  const savedCells =
+    storedCells && rowDyn?.vt && vtStored?.vtInputs && vtNames.length
+      ? vtCellsFromNames(storedCells, vtStored.vtInputs, vtNames, cleanRowLayout(vtStored.rowLayout)?.flatMap((g) => g.machines).length ?? 0, rowDyn.vt.bodyFrom)
+      : (storedCells ?? seeded); // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
   const cells = drafts[period] ?? savedCells;
   const head = headDrafts[period] ?? (saved.data?.savedPeriod === period ? headOf(saved.data.data, year, month) : defaultHeadTexts(code, year, month));
   const sign = signDrafts[period] ?? (saved.data?.savedPeriod === period ? signOf(saved.data.data) : defaultSign());
@@ -289,7 +302,27 @@ export default function SheetReportPage({
     </div>
   );
   const [snapshotBound, setSnapshotBound] = useState<Overrides>({});
-  const thnl = useMemo(() => (isThnl && sheet && sheetData.data ? thnlBound(sheet, sheetData.data, period) : null), [isThnl, sheet, sheetData.data, period]);
+  // quyết toán NL Vận tải: ca xe phục vụ lấy theo biên bản từng xe đã lưu của tháng (chưa lưu → số file Excel)
+  const heads = useQuery({ queryKey: ["/report-heads", "workspace"], queryFn: () => headService.getAll({ page: 0, size: 200, sort: "id,asc" }), enabled: isThnl });
+  const vtHeads = isThnl ? (heads.data?.content ?? []).filter((h) => VT_ROW_SPECS[h.code ?? ""]) : [];
+  const vtDocs = useQueries({
+    queries: vtHeads.map((h) => ({ queryKey: ["report-documents", reportKeyOf(h), "doc", period], queryFn: () => conveyorService.document(reportKeyOf(h), period), staleTime: 0 })),
+  });
+  const vtService = new Map<string, VtInputs>(); // đơn vị → số gõ tay theo xe của bản đã lưu
+  vtHeads.forEach((h, i) => {
+    const d = vtDocs[i]?.data;
+    const inputs = d?.savedPeriod === period ? (d.data as { vtInputs?: VtInputs } | null)?.vtInputs : undefined;
+    if (inputs) vtService.set(VT_ROW_SPECS[h.code ?? ""].unit, inputs);
+  });
+  const vtServiceJson = JSON.stringify([...vtService]);
+  const thnl = useMemo(
+    () => {
+      if (!isThnl || !sheet || !sheetData.data) return null;
+      const byUnit = new Map(JSON.parse(vtServiceJson) as [string, VtInputs][]);
+      return thnlBound(sheet, sheetData.data, period, (unit, name) => (byUnit.has(unit) ? Number(byUnit.get(unit)![name]?.[VT_SERVICE_COL] ?? 0) || 0 : undefined));
+    },
+    [isThnl, sheet, sheetData.data, period, vtServiceJson],
+  );
   const liveBound = useMemo(
     () => (isThnl ? (thnl?.cells ?? {}) : th ? tongHopBound(thSections) : sheet && sheetData.data ? boundCells(sheet, sources, sheetData.data.values as SourceValues, year, month) : {}),
     [isThnl, thnl, th, thJson, sheet, sheetData.data, sources, year, month], // eslint-disable-line react-hooks/exhaustive-deps
@@ -307,10 +340,11 @@ export default function SheetReportPage({
     </label>
   );
 
-  const save = async (asNew: boolean) => {
+  const [serviceOpen, setServiceOpen] = useState(false);
+  const save = async (asNew: boolean, entered: Overrides = cells) => {
     setBusy(true);
     try {
-      const body = { period, data: { cells, sources, ...(excel ? { excel: true } : {}), ...(paperHead ? { head } : {}), ...(signed ? { sign } : {}), ...(isPa ? { layout, pick: paPick } : {}), ...(rowDyn ? { rowLayout: rowGroups } : {}), ...(th ? { thLayout: thSections } : {}) } as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
+      const body = { period, data: { cells: entered, ...(rowDyn?.vt ? { vtInputs: vtInputsByName(entered, vtNames, rowDyn.vt.bodyFrom) } : {}), sources, ...(excel ? { excel: true } : {}), ...(paperHead ? { head } : {}), ...(signed ? { sign } : {}), ...(isPa ? { layout, pick: paPick } : {}), ...(rowDyn ? { rowLayout: rowGroups } : {}), ...(th ? { thLayout: thSections } : {}) } as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
       const result = !asNew && editing ? await conveyorService.updateVersion(reportKey, editing.id, body) : await conveyorService.createVersion(reportKey, body);
       setDrafts(({ [period]: _done, ...rest }) => rest);
       setHeadDrafts(({ [period]: _h, ...rest }) => rest);
@@ -494,6 +528,11 @@ export default function SheetReportPage({
         </label>
         <div className="ml-auto flex items-center gap-2">
           {hiddenToggle}
+          {rowDyn?.vt && (
+            <Button size="sm" variant="outline" className="border-sky-600 text-sky-700 hover:bg-sky-50" disabled={!ready || busy || !vtNames.length} onClick={() => setServiceOpen(true)} title="Gõ số ca xe phục vụ từng xe, cộng vào cột Ca xe">
+              <Truck className="h-4 w-4" /> Nhập ca xe phục vụ
+            </Button>
+          )}
           <Button size="sm" variant="outline" disabled={!ready || Object.keys(cells).length === 0} onClick={() => setDrafts((d) => ({ ...d, [period]: {} }))} title="Xóa hết số đã nhập của tháng này (chưa lưu thì chưa mất)">
             <Eraser className="h-4 w-4" /> Xóa số nhập
           </Button>
@@ -511,6 +550,28 @@ export default function SheetReportPage({
           </Button>
         </div>
       </div>
+      {serviceOpen && rowDyn?.vt && (
+        <VtServiceDialog
+          title={`Ca xe phục vụ — ${rowDyn.vt.unit} tháng ${month}/${year}`}
+          rows={vtNames.map((n, i) => {
+            const row = rowDyn.vt!.bodyFrom + i;
+            return { name: n, cls: rowGroups.map((g) => g.info?.[n]).find(Boolean) ?? "", trips: Number(effective[`${row},${VT_TRIPS_COL}`] ?? 0), value: String(effective[`${row},${VT_SERVICE_COL}`] ?? "") };
+          })}
+          busy={busy}
+          onClose={() => setServiceOpen(false)}
+          onSave={(values) => {
+            const next: Overrides = { ...cells };
+            values.forEach((v, i) => {
+              const key = `${rowDyn.vt!.bodyFrom + i},${VT_SERVICE_COL}`;
+              if (v.trim() === "") delete next[key];
+              else next[key] = Number(v.trim().replace(",", "."));
+            });
+            setDrafts((d) => ({ ...d, [period]: next }));
+            setServiceOpen(false);
+            void save(false, next);
+          }}
+        />
+      )}
       {!fixed && globalFilters /* tờ có nguồn khai sẵn: chỉ xem cấu thành dữ liệu, không lọc chung */}
       <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-gray-500">
         Bảng dựng đúng theo sheet mẫu. Bấm vào ô của tờ bên phải để gõ số (Enter xuống dòng, Tab sang phải); ô công thức tự tính lại khi bạn nhập.

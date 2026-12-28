@@ -2,7 +2,7 @@
  * BÁO CÁO QUYẾT TOÁN NHIÊN LIỆU VẬN TẢI (NLTH-THNL-NGTHU, 2026-12-28) — dựng theo sheet THNL_Ngthu: mỗi dòng là một CHỦNG LOẠI XE
  * của một phân xưởng. Cột nào Excel lấy từ sheet khác (tinh toan / QTNL_VTn) thì cộng từ phần mềm, đúng nguồn đó:
  *   F, G = TĐ.m3, TĐ.Tkm đất · D = TĐ.Tkm ÷ TĐ.tấn đất · J, K = TĐ.tấn, TĐ.Tkm than ·
- *   AA, AB = NLĐM hiện hành (tỉ lệ TĐ/TK) + dầu giải trình · AD = nhiên liệu thực hiện · AL = ca xe (số phiếu).
+ *   AA, AB = NLĐM hiện hành (tỉ lệ TĐ/TK) + dầu giải trình · AD = nhiên liệu thực hiện · AL = ca xe (số phiếu + ca xe phục vụ).
  * Dòng cộng, so sánh… là công thức trong mẫu. Cột còn lại (dầu nhờn, mỡ, xe phục vụ…) gõ tay — tháng 11 nạp theo file Excel.
  */
 import type { SheetDataResult } from "../conveyor/conveyorService";
@@ -70,7 +70,13 @@ const round = (v: number) => Math.round(v * 1e6) / 1e6;
  * Số cả tháng của từng ô lấy từ nguồn tách theo xe.
  * missing: chủng loại xe có số trong phần mềm nhưng mẫu không có dòng (để người dùng biết bảng đang thiếu).
  */
-export function thnlBound(model: SheetModel, data: Pick<SheetDataResult, "values" | "vehicleClasses">, period: string): { cells: Overrides; missing: string[] } {
+export function thnlBound(
+  model: SheetModel,
+  data: Pick<SheetDataResult, "values" | "vehicleClasses">,
+  period: string,
+  /** ca xe phục vụ đã lưu trên biên bản từng xe (undefined = đơn vị chưa lưu → số của file Excel) */
+  service?: (unit: string, vehicle: string) => number | undefined,
+): { cells: Overrides; missing: string[] } {
   const vehicles = new Map<string, Sums>(); // "PXVT1|CAT-106"
   for (const [key, days] of Object.entries(data.values ?? {})) {
     const [id, unit, ...name] = key.split("|");
@@ -92,7 +98,8 @@ export function thnlBound(model: SheetModel, data: Pick<SheetDataResult, "values
     // dầu giải trình + nhiên liệu thực hiện: số gõ tay ở biên bản từng xe (file Excel), tháng không có file → số trên phiếu
     const explain = vtExcelValue(unit, period, name, 31);
     const used = vtExcelValue(unit, period, name, 34);
-    const row: Sums = { ...sums, nlHienHanh: (sums["thnl-eg"] ?? 0) + (explain ?? 0), nlThucHien: used === null ? (sums["thnl-nl"] ?? 0) : (used ?? 0) };
+    const shifts = service?.(unit, name) ?? vtExcelValue(unit, period, name, 46) ?? 0; // ca xe phục vụ
+    const row: Sums = { ...sums, "thnl-ca": (sums["thnl-ca"] ?? 0) + shifts, nlHienHanh: (sums["thnl-eg"] ?? 0) + (explain ?? 0), nlThucHien: used === null ? (sums["thnl-nl"] ?? 0) : (used ?? 0) };
     const cls = classKey(data.vehicleClasses?.[vehicle] ?? "");
     const key = `${unit}|${cls}`;
     const inUnit = rows.some((r) => r.unit === unit);
