@@ -30,7 +30,7 @@ export const PXVT04_GROUPS: Pxvt04Group[] = [
   { code: "PA", name: "Đất PA 513", measures: ["m3", "tkm"] },
   { code: "D.troi", name: "", measures: ["m3", "tkm"], hidden: true },
   { code: "D.troiCn", name: "", measures: ["m3", "tkm"], hidden: true },
-  { code: "PCMB", name: "Đất CN PCMB", measures: ["m3", "tkm"] },
+  { code: "PCMB", name: "Đất CN gia cố đường do sụt lún", measures: ["m3", "tkm"] },
   { code: "KPMB", name: "Đất KPMB", measures: ["m3", "tkm"] },
   { code: "daxit", name: "Đá loại từ nhà sàng", measures: ["m3", "tkm"] },
   { code: "ThanSX", name: "Than nguyên khai sản xuất", measures: ["ton", "tkm"], coal: true },

@@ -347,7 +347,7 @@ const SPEC_03A: CrossSpec = {
 const PXVT04_EARTH: [string, string][] = [
   ["Dat HSB", "Đất HSB"], ["Bun SX", "Bùn sản xuất"], ["Dat.CN", "Đất công nghệ"], ["Bun CN", "Bùn công nghệ"], ["Dat.thai", "Đất thải"],
   ["D.uot", "Đất ướt"], ["D.uot CN", "Đất ướt CN"], ["PA", "Đất PA 513"], ["D.troi", "Đất đá trôi"], ["D.troiCn", "Đất đá trôi CN"],
-  ["PCMB", "Đất CN PCMB"], ["KPMB", "Đất KPMB"], ["daxit", "Đá loại từ nhà sàng"],
+  ["PCMB", "Đất CN gia cố đường do sụt lún"], ["KPMB", "Đất KPMB"], ["daxit", "Đá loại từ nhà sàng"],
 ];
 const PXVT04_COAL: [string, string][] = [["ThanSX", "Than nguyên khai sản xuất"], ["ThanCN", "Than công nghệ (CB, CT,… kho than)"]];
 /** Chuyến có 4a bằng giá trị này (không phân biệt hoa thường / dấu). */

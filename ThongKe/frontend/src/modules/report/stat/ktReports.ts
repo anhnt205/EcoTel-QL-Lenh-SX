@@ -61,7 +61,7 @@ export const KT_REPORTS: StatReport[] = [
       { kind: "cross", label: "Mẫu 04B — số trắc địa", spec: "04B" },
       { kind: "cross", label: "Chi tiết theo từng chủng loại hàng", spec: "KT-04A-CT" },
     ],
-    source: `${SL} theo chủng loại xe, số xe; cột ĐẤT ĐÁ theo nhóm chủng loại hàng của mẫu (Đất sản xuất, Đất thải, Đất CN PCMB, Đất công nghệ, Bùn sản xuất, Đất ướt, Đá sàng, Tổng đất), Than công nghệ, Than NK sản xuất.`,
+    source: `${SL} theo chủng loại xe, số xe; cột ĐẤT ĐÁ theo nhóm chủng loại hàng của mẫu (Đất sản xuất, Đất thải, Đất CN gia cố đường do sụt lún, Đất công nghệ, Bùn sản xuất, Đất ướt, Đá sàng, Tổng đất), Than công nghệ, Than NK sản xuất.`,
     missing: "Danh mục Chủng loại hàng chưa gán TTL CLH nên nhóm cột suy theo sản phẩm nghiệm thu + tên chủng loại hàng + nhóm vỉa (xem chú thích dưới biểu). Trang ký của các tổ xe in kèm ở dòng người ký.",
   }),
   r3(6, "5A", {
