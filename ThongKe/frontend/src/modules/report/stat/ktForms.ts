@@ -101,7 +101,7 @@ const NONE = () => false;
 
 // 2026-12-22 (chủ dự án: "tất cả các báo cáo lấy theo m3, tấn, tkm của trắc địa nhé, trừ báo cáo Vận chuyển nội bộ"; PA, BC khai thác, theo dõi
 // xúc bùn moong lấy số TKE — các biểu sheet riêng, không ở file này): mọi biểu ở đây cộng surveyM3 / surveyTon / surveyTkm (TĐ.Tổng…), cả B18.
-// 2026-12-28: riêng B20 chuyển sang số thống kê (xem toTk).
+// 2026-12-28: B20 (xem toTk) và 03A chuyển sang số thống kê.
 // Giữ CỐ Ý cả hai số ở 1A, 1B, 7B (cột TK + cột TĐ) và cặp 04A (số thống kê) / 04B (số trắc địa). Chuyến chưa có STD → không cộng (để trống).
 
 const col = (h1: string, h2: string, h3: string, pick: (l: CrossLine) => boolean, measure: CrossColumn["measure"], scale: number): CrossColumn => ({ h1, h2, h3, pick, measure, scale });
@@ -274,7 +274,7 @@ const SPEC_B2_MX: CrossSpec = {
   footnote: "Chọn đơn vị xúc CKCĐ ở đầu trang. PA bùn moong theo nhóm vỉa / nơi nhận tải \"xử lý bùn moong\"; Đất P.A = vỉa đuôi .PA hoặc nhóm vỉa PA sụt lún.",
 };
 
-/** Mẫu 03A-PXVT-KT — Báo cáo sản lượng ngày: nhóm = ca, dòng = số xe; cột = từng tuyến (chủng loại hàng, vỉa, tầng, máy xúc, nơi đổ, cung độ) × số chuyến, rồi Tổng đất / Tổng than. */
+/** Số THỐNG KÊ (2026-12-28, chủ dự án: "Biểu 3A đổi về số thống kê"). Mẫu 03A-PXVT-KT — Báo cáo sản lượng ngày: nhóm = ca, dòng = số xe; cột = từng tuyến (chủng loại hàng, vỉa, tầng, máy xúc, nơi đổ, cung độ) × số chuyến, rồi Tổng đất / Tổng than. */
 const SPEC_03A: CrossSpec = {
   id: "KT-03A",
   paper: "daily3a",
@@ -286,15 +286,15 @@ const SPEC_03A: CrossSpec = {
   splitClass: true,
   colDim: "cargoType",
   extraDims: ["loadingPoint", "loadFloor", "routeLiftM", "excavator", "unloadingPoint", "routeKm"],
-  measures: ["tripCount", "surveyM3", "surveyTon", "surveyTkm"],
-  derive: { qty: qty("surveyM3", "surveyTon") },
+  measures: ["tripCount", "totalM3", "totalTon", "totalTkm"],
+  derive: { qty: qty("totalM3", "totalTon") },
   labelOf: (k, v) => (k === "group" ? `Ca ${v}` : v),
   // mẫu giấy 03A (2026-12-21): xe của ca rồi "Cộng ca"; cuối biểu "Cộng cả ngày" 3 dòng Chuyến / M3 đất, tấn than / Tkm cho từng cột tuyến
   groupTotalAfter: true,
   totalLabel: "Cộng cả ngày — Chuyến",
   footer: [
     { label: "Cộng cả ngày — M3 đất, tấn than", measure: (c) => (c.tag === "route" ? "qty" : null) },
-    { label: "Cộng cả ngày — Tkm", measure: (c) => (c.tag === "route" ? "surveyTkm" : null) },
+    { label: "Cộng cả ngày — Tkm", measure: (c) => (c.tag === "route" ? "totalTkm" : null) },
   ],
   unitDim: "vehicleUnitCode",
   unitLabel: "PXVT",
@@ -329,11 +329,11 @@ const SPEC_03A: CrossSpec = {
     return [
       ...routeCols,
       col("TỔNG ĐẤT", "", "Số chuyến", isEarth, "tripCount", 0),
-      col("TỔNG ĐẤT", "", "M3", isEarth, "surveyM3", 1),
-      col("TỔNG ĐẤT", "", "Tkm", isEarth, "surveyTkm", 0),
+      col("TỔNG ĐẤT", "", "M3", isEarth, "totalM3", 1),
+      col("TỔNG ĐẤT", "", "Tkm", isEarth, "totalTkm", 0),
       col("TỔNG THAN", "", "Số chuyến", isCoal, "tripCount", 0),
-      col("TỔNG THAN", "", "Tấn", isCoal, "surveyTon", 1),
-      col("TỔNG THAN", "", "Tkm", isCoal, "surveyTkm", 0),
+      col("TỔNG THAN", "", "Tấn", isCoal, "totalTon", 1),
+      col("TỔNG THAN", "", "Tkm", isCoal, "totalTkm", 0),
     ];
   },
   footnote: "Ghi chú: - Báo cáo sản lượng được lập theo ngày, gửi file excel về phòng Kế toán (Tổ thống kê) theo địa chỉ Email: doithongkecaoson@gmail.com trước 13h00 hàng ngày.",

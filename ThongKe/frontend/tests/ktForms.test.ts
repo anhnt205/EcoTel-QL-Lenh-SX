@@ -119,6 +119,7 @@ describe("crossForm: trường phụ + cột tính thêm + nhãn", () => {
 
   it("03A: mỗi tuyến một cột (tiêu đề nhiều dòng, có chiều cao nâng tải), xe rồi Cộng ca, cuối biểu Cộng cả ngày 3 dòng", () => {
     const s = KT_SPECS["KT-03A"];
+    expect(s.measures).toEqual(["tripCount", "totalM3", "totalTon", "totalTkm"]); // 3A lấy số thống kê (2026-12-28)
     // shift, vehicle, class, cargoType, loadingPoint, loadFloor, routeLiftM, excavator, unloadingPoint, routeKm — values: tripCount, totalM3, totalTon, totalTkm
     const { lines } = toLines(s, [
       raw(["1", "935", "Đất", "Nổ mìn", "10TTCS", "-70", "120", "P14", "Băng tải", "2.5"], [5, 100, 250, 625]),

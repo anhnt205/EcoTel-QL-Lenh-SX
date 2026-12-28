@@ -51,7 +51,7 @@ export const KT_REPORTS: StatReport[] = [
     name: "Biểu 3A — Báo cáo sản lượng ngày PXVT (Mẫu 03A-PXVT-KT)", route: "PXVT → Phòng Kế toán trước 13h00", freq: "Ngày",
     content: "Số chuyến từng xe theo ca và tuyến (chủng loại hàng, vỉa, tầng, máy xúc, nơi đổ, cung độ); tổng đất, tổng than",
     forms: [{ kind: "cross", label: "Mẫu 03A", spec: "KT-03A" }],
-    source: `${SL}: ca × số xe × tuyến (chủng loại hàng, vỉa, tầng, chiều cao nâng tải, máy xúc, nơi đổ, cung độ). Xem từng ngày (mặc định ngày gần nhất có số liệu) — cả tháng ra hàng nghìn cột tuyến. Cuối biểu: Cộng cả ngày — chuyến, M3 đất / tấn than, Tkm từng tuyến.`,
+    source: `${SL}: ca × số xe × tuyến (chủng loại hàng, vỉa, tầng, chiều cao nâng tải, máy xúc, nơi đổ, cung độ). Xem từng ngày (mặc định ngày gần nhất có số liệu) — cả tháng ra hàng nghìn cột tuyến. Cuối biểu: Cộng cả ngày — chuyến, M3 đất / tấn than, Tkm từng tuyến. Số m³ / tấn / Tkm theo số thống kê.`,
   }),
   r3(5, "4A", {
     name: "Biểu 4A, 4B — Tổng hợp nghiệm thu sản lượng PXVT (Mẫu 04A / 04B)", route: "PXVT → P.KTTCTK", freq: "Tháng",

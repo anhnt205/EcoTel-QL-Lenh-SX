@@ -319,9 +319,9 @@ export function excavatorSummary(lines: CrossLine[]): ExcavatorSummaryRow[] {
   const add = (acc: number[], l: CrossLine) => {
     const v = (id: string) => l.v[id] ?? 0;
     acc[0] += v("tripCount");
-    if (l.cls === "Đất") { acc[1] += v("surveyM3"); acc[2] += v("surveyTkm"); }
-    else if (l.cls === "Than") { acc[3] += v("surveyTon"); acc[4] += v("surveyTkm"); }
-    acc[5] += v("surveyTkm");
+    if (l.cls === "Đất") { acc[1] += v("totalM3"); acc[2] += v("totalTkm"); }
+    else if (l.cls === "Than") { acc[3] += v("totalTon"); acc[4] += v("totalTkm"); }
+    acc[5] += v("totalTkm");
   };
   const all = [0, 0, 0, 0, 0, 0];
   for (const l of lines) {
