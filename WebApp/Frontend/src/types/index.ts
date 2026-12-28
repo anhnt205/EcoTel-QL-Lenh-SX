@@ -32,6 +32,8 @@ export interface Department {
   name: string;
   code: string;
   description?: string;
+  /** đơn vị còn hoạt động; false = ngừng (không tính lên Tổng quan). Bản ghi cũ chưa có = còn hoạt động */
+  active?: boolean;
   /** module phòng ban được xem (chỉnh ở Hệ thống → Phân quyền); không có/null = chưa giới hạn */
   allowedModules?: string[] | null;
   createdAt?: string;
