@@ -117,7 +117,7 @@ router.get("/", verifyToken, async (req, res, next) => {
     }
 
     const devices = await Device.find(query)
-      .populate("department", "name code createdAt")
+      .populate("department", "name code createdAt active")
       .populate("category")
       .populate("material")
       .collation({ locale: "vi", strength: 1 })
@@ -551,6 +551,7 @@ router.get(
       const deptHasDevice = await Device.distinct("department", query);
       const departments = await Department.find({
         _id: { $in: deptHasDevice },
+        active: { $ne: false }, // đơn vị đã ngừng hoạt động không tính lên Tổng quan
       })
         .collation({ locale: "vi", strength: 1 })
         .sort({

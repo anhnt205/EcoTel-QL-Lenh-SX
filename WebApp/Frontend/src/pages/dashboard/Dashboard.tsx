@@ -9,6 +9,7 @@ import OverviewMap from './OverviewMap';
 import OverviewPanels from './OverviewPanels';
 import ExcavatorBoard from './ExcavatorBoard';
 import { OverviewThemeProvider } from './overviewTheme';
+import { activeDepartments, devicesOfActiveUnits } from './activeUnits';
 import { DeviceTypeEnum } from '../../enums';
 import { NO_BOARD_SHEET } from '../../config/features';
 import { useHeaderCollapsed } from '../../layout/headerCollapse';
@@ -40,20 +41,23 @@ const DashBoard: React.FC = () => {
         }
     };
 
-    const { data: departments = [] } = useQuery({
+    const { data: allDepartments = [] } = useQuery({
         queryKey: ['departments'],
         queryFn: () => api.get('/departments').then(res => res.data.data),
     });
+    // Đơn vị đã ngừng hoạt động (Danh mục → Đơn vị → Trạng thái) không tính lên Tổng quan
+    const departments = useMemo(() => activeDepartments(allDepartments), [allDepartments]);
 
     const { data: userCount = 0 } = useQuery({
         queryKey: ['userCount'],
         queryFn: () => api.get('/users/count').then(res => res.data.data),
     });
 
-    const { data: devices = [] } = useQuery({
+    const { data: allDevices = [] } = useQuery({
         queryKey: ['devices'],
         queryFn: () => api.get('/devices').then(res => res.data.data),
     });
+    const devices = useMemo(() => devicesOfActiveUnits(allDevices), [allDevices]);
 
     const oldestDepartments = useMemo(() => {
         const map = new Map<string, any>();

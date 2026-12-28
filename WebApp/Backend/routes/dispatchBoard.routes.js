@@ -24,6 +24,7 @@ const { buildTwin, groupOfTypeName } = require("../services/twinBoard");
 const FLEET_UNIT_RE = /^(PXVT|CTKT)|vận tải|khai thác/i;
 const KIND_OF = { "Đất": "land", "Than": "coal" };
 // Máy thanh lý (đơn vị "Thanh Lý Xe Máy") không còn làm việc → không đưa vào danh sách máy xúc luôn hiện
+const { isDeptActive } = require("../utils/deptActive");
 const RETIRED_RE = /thanh\s*l[ýy]/i;
 const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
 const isIdLike = (v) => v != null && (v._bsontype === "ObjectId" || (typeof v === "string" && OBJECT_ID_RE.test(v)));
@@ -48,8 +49,8 @@ router.get("/excavators", verifyToken, async (req, res) => {
 
     // Danh sách máy xúc của mọi đơn vị (loại thiết bị có chữ "máy xúc"): hiện cả khi hôm nay chưa có lệnh gắn xe
     const excTypes = (await DeviceType.find({ name: /máy xúc/i }).select("_id").lean()).map((t) => t._id);
-    const rosterDocs = excTypes.length ? await Device.find({ category: { $in: excTypes } }).select("code name department").populate("department", "code name").lean() : [];
-    const rosterIds = rosterDocs.filter((d) => !(d.department && (RETIRED_RE.test(d.department.name || "") || RETIRED_RE.test(d.department.code || "")))).map((d) => String(d._id));
+    const rosterDocs = excTypes.length ? await Device.find({ category: { $in: excTypes } }).select("code name department").populate("department", "code name active").lean() : [];
+    const rosterIds = rosterDocs.filter((d) => isDeptActive(d.department)).filter((d) => !(d.department && (RETIRED_RE.test(d.department.name || "") || RETIRED_RE.test(d.department.code || "")))).map((d) => String(d._id));
     // Máy xúc tự làm việc (nằm ở ô "thiết bị" của lệnh đang chạy, không phục vụ xe nào) — vd. máy của Cơ khí Cầu đường
     const working = new Set();
     if (rosterIds.length) {
@@ -61,8 +62,8 @@ router.get("/excavators", verifyToken, async (req, res) => {
     // Là trạng thái HIỆN TẠI của xe (không theo ngày) — giao diện chỉ dùng cho ngày sản xuất hiện tại.
     const vtTypes = (await DeviceType.find({ name: /vận tải/i }).select("_id").lean()).map((t) => t._id);
     // Chỉ xe thuộc đơn vị Vận tải / Khai thác (chủ dự án 2026-12-22: "lấy các xe vận tải và khai thác thôi") — máy xúc (KMS, Hitachi...) không phải xe vận tải
-    const fleetDocs = vtTypes.length ? await Device.find({ category: { $in: vtTypes } }).select("status department").populate("department", "code name").lean() : [];
-    const eligible = fleetDocs.filter((d) => d.department && FLEET_UNIT_RE.test(`${d.department.code || ""} ${d.department.name || ""}`));
+    const fleetDocs = vtTypes.length ? await Device.find({ category: { $in: vtTypes } }).select("status department").populate("department", "code name active").lean() : [];
+    const eligible = fleetDocs.filter((d) => d.department && isDeptActive(d.department) && FLEET_UNIT_RE.test(`${d.department.code || ""} ${d.department.name || ""}`));
     const eligibleIds = eligible.map((d) => String(d._id));
     const fleetIds = eligible.filter((d) => d.status === "in_use").map((d) => String(d._id));
 
@@ -135,10 +136,10 @@ router.get("/twin", verifyToken, async (req, res) => {
     const devDocs = groupOfType.size
       ? await Device.find({ category: { $in: [...groupOfType.keys()] } })
           .select("code name vehicleNumber material status department category")
-          .populate("department", "code name")
+          .populate("department", "code name active")
           .lean()
       : [];
-    const devs = devDocs.filter((d) => !(d.department && (RETIRED_RE.test(d.department.name || "") || RETIRED_RE.test(d.department.code || ""))));
+    const devs = devDocs.filter((d) => isDeptActive(d.department)).filter((d) => !(d.department && (RETIRED_RE.test(d.department.name || "") || RETIRED_RE.test(d.department.code || ""))));
     const modelIds = [...new Set(devs.map((d) => d.material).filter(isIdLike).map(String))];
     const modelNames = modelIds.length ? new Map((await DeviceModel.find({ _id: { $in: modelIds } }).select("name").lean()).map((m) => [String(m._id), m.name])) : new Map();
     const devices = devs.map((d) => ({ ...d, group: groupOfType.get(String(d.category)), model: isIdLike(d.material) ? modelNames.get(String(d.material)) || "" : d.material || "" }));
