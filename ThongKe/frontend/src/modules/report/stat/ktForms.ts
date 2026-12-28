@@ -101,6 +101,7 @@ const NONE = () => false;
 
 // 2026-12-22 (chủ dự án: "tất cả các báo cáo lấy theo m3, tấn, tkm của trắc địa nhé, trừ báo cáo Vận chuyển nội bộ"; PA, BC khai thác, theo dõi
 // xúc bùn moong lấy số TKE — các biểu sheet riêng, không ở file này): mọi biểu ở đây cộng surveyM3 / surveyTon / surveyTkm (TĐ.Tổng…), cả B18.
+// 2026-12-28: riêng B20 chuyển sang số thống kê (xem toTk).
 // Giữ CỐ Ý cả hai số ở 1A, 1B, 7B (cột TK + cột TĐ) và cặp 04A (số thống kê) / 04B (số trắc địa). Chuyến chưa có STD → không cộng (để trống).
 
 const col = (h1: string, h2: string, h3: string, pick: (l: CrossLine) => boolean, measure: CrossColumn["measure"], scale: number): CrossColumn => ({ h1, h2, h3, pick, measure, scale });
@@ -643,6 +644,10 @@ const SPEC_B18: CrossSpec = {
   signers: ["Người lập biểu", "Phòng ĐKSX", "Quản đốc"],
 };
 
+/** 2026-12-28 (chủ dự án: "sửa B20 thành số thống kê"): riêng B20 lấy m³ / tấn / Tkm THỐNG KÊ, các biểu khác ở file này vẫn trắc địa. */
+const TK_OF: Record<string, string> = { surveyM3: "totalM3", surveyTon: "totalTon", surveyTkm: "totalTkm" };
+const toTk = (c: CrossColumn): CrossColumn => ({ ...c, measure: typeof c.measure === "string" ? TK_OF[c.measure] : [TK_OF[c.measure[0]], TK_OF[c.measure[1]]] });
+
 /** B20 — Tổng hợp đất theo ngày (bao gồm / không có đất PA). */
 function b20Spec(withPa: boolean): CrossSpec {
   const keep = (l: CrossLine) => withPa || !isPaLine(l);
@@ -654,7 +659,7 @@ function b20Spec(withPa: boolean): CrossSpec {
     rowDim: "day",
     colDim: "product",
     extraDims: ["unloadingPoint", "cargoType", "loadingPoint"],
-    measures: ["surveyM3", "surveyTon", "surveyTkm"],
+    measures: ["totalM3", "totalTon", "totalTkm"],
     fixedFilters: { class: ["Đất"] },
     unitDim: "vehicleUnitCode",
     unitLabel: "PXVT",
@@ -664,7 +669,7 @@ function b20Spec(withPa: boolean): CrossSpec {
       const bt = (l: CrossLine) => sx(l) && !isDdltLine(l) && isConveyorLine(l);
       const bai = (l: CrossLine) => sx(l) && !isDdltLine(l) && !isConveyorLine(l);
       const cn = (l: CrossLine) => keep(l) && l.col === "Dat_CN";
-      return [
+      const columns = [
         ...triple("ĐẤT SX", "Đất SX + ĐĐLT", sx, false),
         ...triple("ĐẤT SX", "Trong đó: đổ băng tải", bt, false),
         ...triple("ĐẤT SX", "Trong đó: đổ bãi thải", bai, false),
@@ -675,6 +680,7 @@ function b20Spec(withPa: boolean): CrossSpec {
         ...triple("ĐẤT CN", "", cn, false),
         ...triple("TỔNG ĐẤT (SX+CN)", "", (l) => sx(l) || cn(l), false),
       ];
+      return columns.map(toTk);
     },
     footnote: `${withPa ? "Bao gồm cả đất PA." : "Không có đất PA (bỏ các vỉa có đuôi .PA)."} CĐ = Tkm ÷ tấn; ĐĐLT theo chủng loại hàng "Đất đá lẫn than".`,
     signers: ["Người lập biểu", "Phòng ĐKSX"],

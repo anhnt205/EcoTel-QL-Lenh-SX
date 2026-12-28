@@ -216,7 +216,7 @@ export const KT_REPORTS: StatReport[] = [
       { kind: "cross", label: "Bao gồm cả đất PA", spec: "KT-B20" },
       { kind: "cross", label: "Không có đất PA", spec: "KT-B20-NOPA" },
     ],
-    source: `${SL}, toàn công ty hoặc từng PXVT.`,
+    source: `${SL} — m³ / tấn / Tkm theo số thống kê; toàn công ty hoặc từng PXVT.`,
   }),
 ];
 

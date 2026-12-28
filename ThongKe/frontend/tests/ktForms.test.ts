@@ -79,6 +79,12 @@ describe("crossForm: trường phụ + cột tính thêm + nhãn", () => {
       raw(["1", "Dat_CN", "Đường 5", "Đất nổ mìn công nghệ (làm đường)", "V11"], [5, 12.5, 10]),
     ];
     const withPa = KT_SPECS["KT-B20"];
+    // B20 lấy số THỐNG KÊ (2026-12-28), cả hai bản; biểu khác vẫn trắc địa
+    for (const id of ["KT-B20", "KT-B20-NOPA"]) {
+      expect(KT_SPECS[id].measures).toEqual(["totalM3", "totalTon", "totalTkm"]);
+      expect(KT_SPECS[id].columns([]).flatMap((c) => c.measure).every((m) => m.startsWith("total"))).toBe(true);
+    }
+    expect(KT_SPECS["KT-B18"].measures).toContain("surveyM3");
     const t = buildCross(withPa, toLines(withPa, rows).lines);
     const h = t.columns.map((c) => `${c.h2}|${c.h3}`);
     const at = (name: string) => t.rows[0].cells[h.indexOf(name)];
