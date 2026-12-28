@@ -6,18 +6,18 @@ import { buildPxvt04, pxvt04Layout, shiftCounts } from "../src/modules/report/st
 const raw = (keys: string[], values: number[]) => ({ keys, values });
 
 describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
-  it("tiêu đề 4 tầng: Đất đá › nhóm › mã 4a › đơn vị; mỗi cột số một ô, không cột lạc", () => {
+  it("tiêu đề 3 tầng: Đất đá › nhóm › đơn vị (không có hàng mã 4a); mỗi cột số một ô, không cột lạc", () => {
     const l = pxvt04Layout();
     expect(l.cols).toHaveLength(l.width - 3);
     const at = (r: number, c: number) => l.heads.find((h) => h.r === r && h.c === c);
-    expect(l.heads.filter((h) => h.r === 1 && h.c <= 3).map((h) => [h.text, h.rs])).toEqual([["TT", 4], ["Số hiệu xe", 4], ["Chủng loại xe", 4]]);
-    expect([at(2, 4)!.text, at(2, 4)!.cs, at(3, 4)!.text, at(4, 4)!.text, at(4, 5)!.text]).toEqual(["Đất HSB", 2, "Dat HSB", "m3", "Tkm"]);
+    expect(l.heads.filter((h) => h.r === 1 && h.c <= 3).map((h) => [h.text, h.rs])).toEqual([["TT", 3], ["Số hiệu xe", 3], ["Chủng loại xe", 3]]);
+    expect([at(2, 4)!.text, at(2, 4)!.cs, at(3, 4)!.text, at(3, 5)!.text]).toEqual(["Đất HSB", 2, "m3", "Tkm"]);
     // đúng phần hiện của Excel: đất chỉ m3 + Tkm, ẩn "đất đá trôi" và "Tổng tấn"
-    expect(l.heads.filter((h) => h.r === 3).map((h) => h.text)).not.toContain("D.troi");
+    expect(l.heads.map((h) => h.text).filter((x) => ["Dat HSB", "Bun SX", "D.uot", "PA", "ThanSX", "D.troi"].includes(x))).toEqual([]);
     expect(l.heads.find((h) => h.r === 2 && h.text === "Đất ướt CN")!.cs).toBe(2);
     expect(l.cols.filter((c) => c.measure === "ton").map((c) => c.key)).toEqual(["ThanSX", "ThanCN"]);
     expect(l.heads.find((h) => h.text === "Đất đá")!.cs).toBe(24);
-    expect(l.heads.slice(-3).map((h) => [h.text, h.rs])).toEqual([["Tổng Tkm", 4], ["Cung độ BQ (km)", 4], ["Ca xe", 4]]);
+    expect(l.heads.slice(-3).map((h) => [h.text, h.rs])).toEqual([["Tổng Tkm", 3], ["Cung độ BQ (km)", 3], ["Ca xe", 3]]);
   });
 
   it("mỗi số xe một dòng phẳng; Cộng:, Tổng và từng chủng loại xe ở dưới; số TĐ dùng độ đo surveyM3/Ton/Tkm", () => {
@@ -94,7 +94,7 @@ describe("Mẫu 4a: tiêu đề vẽ trên bảng HTML không bị lệch cột"
   it("mỗi ô tiêu đề rơi đúng cột khai báo khi trình duyệt xếp lần lượt vào chỗ trống", () => {
     const layout = pxvt04Layout();
     const used = new Set<string>();
-    for (const r of [1, 2, 3, 4]) {
+    for (const r of [1, 2, 3]) {
       let c = 1;
       for (const h of layout.heads.filter((x) => x.r === r)) {
         while (used.has(`${r}:${c}`)) c++;
@@ -103,6 +103,6 @@ describe("Mẫu 4a: tiêu đề vẽ trên bảng HTML không bị lệch cột"
         c += h.cs;
       }
     }
-    for (const r of [1, 2, 3, 4]) expect([...used].filter((k) => k.startsWith(`${r}:`)).length).toBe(layout.width);
+    for (const r of [1, 2, 3]) expect([...used].filter((k) => k.startsWith(`${r}:`)).length).toBe(layout.width);
   });
 });

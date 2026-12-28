@@ -1,6 +1,6 @@
 /**
  * Mẫu 5A (vận chuyển ĐẤT ĐÁ) và 6A (vận chuyển THAN) — đúng bố cục và công thức của Excel chủ dự án gửi ("Tháng 10 MẪU 5A, 6A thêm xe
- * roda - tách dabunke", sheet 5A(STK) / 6A(STK); bản số trắc địa cùng bố cục). Cột đầu dòng: TT | QLTB | Máy xúc | Mã hàng; cột số theo
+ * roda - tách dabunke", sheet 5A(STK) / 6A(STK); bản số trắc địa cùng bố cục). Cột đầu dòng: TT | Máy xúc (bỏ cột QLTB, Mã hàng của Excel — chủ dự án 2026-12-28); cột số theo
  * TỪNG PXVT: các chủng loại xe (khoá vehicleTypeRankGroupRodaKey, vd CAT777E_C_Roda) rồi "TỔNG PXVTx", nhiều PXVT thì thêm "TỔNG CỘNG CTY".
  * Dòng cố định theo mẫu (mục, nhóm mã 5a, dòng a, b, c… theo đơn vị xúc, dòng "Trong đó", dòng kiểm tra tổng); máy xúc chỉ hiện khi có số.
  * Công thức Excel: chuyến bùn trộn / bùn chặn được ghi 2 dòng (B.TRON + DBTron, mỗi dòng một phần khối lượng) nên CỘT CHUYẾN của dòng máy
@@ -234,7 +234,6 @@ export function pxvt56Spec(coal: boolean, survey: boolean): CrossSpec {
     fixedFilters: { class: [coal ? "Than" : "Đất"] },
     unitDim: "vehicleUnitCode",
     unitLabel: "PXVT",
-    sideColumns: ["QLTB", "Mã hàng"],
     buildRows: coal ? rows6 : rows5,
     columns: vehicleColumns(coal ? "Tấn" : "m3", vol, tkm),
     footnote: coal

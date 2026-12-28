@@ -16,7 +16,7 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
       expect(s.unitDim).toBe("vehicleUnitCode");
       expect(s.colDim).toBe("vehicleTypeRankGroupRodaKey");
       expect(crossDims(s)).toEqual(["excavator", "vehicleTypeRankGroupRodaKey", "clh5a", "clh4a", "cargoTypeCode", "excavatorUnitCode", "vehicleUnitCode"]);
-      expect(s.sideColumns).toEqual(["QLTB", "Mã hàng"]);
+      expect(s.sideColumns).toBeUndefined(); // bỏ cột QLTB và Mã hàng (2026-12-28)
     }
     expect(KT_SPECS["5A"].fixedFilters).toEqual({ class: ["Đất"] });
     expect(KT_SPECS["6A"].fixedFilters).toEqual({ class: ["Than"] });
@@ -73,7 +73,7 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
     const note = row("Trong đó: Bùn trộn");
     expect([note.no, note.before, note.after, note.cells[at("CAT777E_C_Roda", "m3")]]).toEqual(["*", "P9.", "B.TRON", 40]);
     expect(row("Kiểm tra tổng Bùn trộn").cells[at("TỔNG PXVT1", "Chuyến")]).toBe(2);
-    // dòng máy: QLTB | máy xúc | mã hàng
+    // dòng máy: đơn vị xúc và mã hàng vẫn giữ trong dữ liệu dòng (không còn là cột)
     const machine = row("P9.", "DatSX");
     expect([machine.before, machine.cells[at("TỔNG PXVT1", "Chuyến")]]).toEqual(["CTKT1", 20]);
     // Bùn ướt theo mã chủng loại hàng B.Duot như Excel, không theo cột 4a

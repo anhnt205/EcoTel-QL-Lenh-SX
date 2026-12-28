@@ -4,7 +4,7 @@ import { KT_SPECS } from "../src/modules/report/stat/ktForms";
 
 const line = (excavator: string, cls: string, v: Record<string, number>, row = "xe1"): CrossLine => ({ group: "1", row, cls, col: "x", v, x: { excavator } });
 
-describe("Mẫu 03A: tổng hợp theo máy xúc ở cuối biểu", () => {
+describe("Bảng tổng hợp theo máy xúc", () => {
   it("cộng số chuyến, m3 + tkm đất, tấn + tkm than theo từng máy xúc, dòng cuối là tổng cộng (số Thống kê — 2026-12-28)", () => {
     const rows = excavatorSummary([
       line("P18", "Đất", { tripCount: 3, totalM3: 90, totalTkm: 400 }),
@@ -19,9 +19,9 @@ describe("Mẫu 03A: tổng hợp theo máy xúc ở cuối biểu", () => {
     expect(rows[3].cells).toEqual([11, 270, 1150, 50, 130, 1280]);
   });
 
-  it("không có dòng nào thì không có bảng; biểu 03A bật tính năng này, các biểu khác thì không", () => {
+  it("không có dòng nào thì không có bảng; mẫu 03A đã bỏ bảng này (chủ dự án 2026-12-28)", () => {
     expect(excavatorSummary([])).toEqual([]);
-    expect(KT_SPECS["KT-03A"].excavatorSummary).toBe(true);
+    expect(KT_SPECS["KT-03A"].excavatorSummary).toBeUndefined();
     expect(KT_SPECS["KT-B1"].excavatorSummary).toBeUndefined();
   });
 });

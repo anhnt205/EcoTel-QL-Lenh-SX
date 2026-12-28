@@ -66,11 +66,11 @@ export interface Pxvt04Layout {
 
 const SCALE: Record<Pxvt04Measure, number> = { m3: 0, ton: 0, tkm: 0 };
 
-/** Bố cục 4 tầng tiêu đề như Excel (hàng 5–8): Đất đá › tên nhóm 4a › mã 4a › đơn vị; Than, Tổng, Cung độ, Ca xe gộp dọc. */
+/** Bố cục 3 tầng tiêu đề: Đất đá › tên nhóm 4a › đơn vị (bỏ hàng mã 4a của Excel — chủ dự án 2026-12-28); Than, Tổng, Cung độ, Ca xe gộp dọc. */
 export function pxvt04Layout(): Pxvt04Layout {
   const cols: Pxvt04Col[] = [];
   const heads: Pxvt04Head[] = [];
-  const lead = (text: string, c: number) => heads.push({ text, r: 1, c, rs: 4, cs: 1 });
+  const lead = (text: string, c: number) => heads.push({ text, r: 1, c, rs: 3, cs: 1 });
   lead("TT", 1);
   lead("Số hiệu xe", 2);
   lead("Chủng loại xe", 3);
@@ -80,15 +80,14 @@ export function pxvt04Layout(): Pxvt04Layout {
     heads.push({ text: g.name, r: 2, c, rs: 1, cs: g.measures.length });
     for (const m of g.measures) {
       cols.push({ key: g.code, measure: m, scale: SCALE[m] });
-      heads.push({ text: g.code, r: 3, c, rs: 1, cs: 1 });
-      heads.push({ text: UNIT[m], r: 4, c, rs: 1, cs: 1 });
+      heads.push({ text: UNIT[m], r: 3, c, rs: 1, cs: 1 });
       c++;
     }
   }
-  heads.push({ text: "Tổng đất", r: 2, c, rs: 2, cs: 2 });
+  heads.push({ text: "Tổng đất", r: 2, c, rs: 1, cs: 2 });
   for (const m of ["m3", "tkm"] as const) {
     cols.push({ key: "tongdat", measure: m, scale: SCALE[m] });
-    heads.push({ text: UNIT[m], r: 4, c, rs: 1, cs: 1 });
+    heads.push({ text: UNIT[m], r: 3, c, rs: 1, cs: 1 });
     c++;
   }
   heads.push({ text: "Đất đá", r: 1, c: earthFrom, rs: 1, cs: c - earthFrom });
@@ -96,14 +95,13 @@ export function pxvt04Layout(): Pxvt04Layout {
     heads.push({ text: g.name, r: 1, c, rs: 2, cs: g.measures.length });
     for (const m of g.measures) {
       cols.push({ key: g.code, measure: m, scale: SCALE[m] });
-      heads.push({ text: g.code, r: 3, c, rs: 1, cs: 1 });
-      heads.push({ text: COAL_UNIT[m], r: 4, c, rs: 1, cs: 1 });
+      heads.push({ text: COAL_UNIT[m], r: 3, c, rs: 1, cs: 1 });
       c++;
     }
   }
   for (const [key, text, scale] of [["tongtkm", "Tổng Tkm", 0], ["cungdo", "Cung độ BQ (km)", 2], ["caxe", "Ca xe", 0]] as const) {
     cols.push({ key, scale });
-    heads.push({ text, r: 1, c, rs: 4, cs: 1 });
+    heads.push({ text, r: 1, c, rs: 3, cs: 1 });
     c++;
   }
   return { cols, heads, width: c - 1 };

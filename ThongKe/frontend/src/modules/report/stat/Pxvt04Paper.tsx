@@ -39,13 +39,13 @@ async function exportPxvt04(layout: Pxvt04Layout, rows: Pxvt04Row[], specId: str
   ws.getCell(3, 2).font = { bold: true };
   ws.getCell(4, 2).value = FORM_CODE[specId];
   ws.getCell(4, 2).font = { bold: true };
-  const top = 5; // hàng tiêu đề 5–8, dữ liệu từ hàng 9
+  const top = 5; // hàng tiêu đề 5–7, dữ liệu từ hàng 8
   for (const h of layout.heads) {
     const cell = ws.getCell(top + h.r - 1, h.c);
     cell.value = h.text || null;
     if (h.rs > 1 || h.cs > 1) ws.mergeCells(top + h.r - 1, h.c, top + h.r + h.rs - 2, h.c + h.cs - 1);
   }
-  for (let r = top; r < top + 4; r++)
+  for (let r = top; r < top + 3; r++)
     for (let c = 1; c <= n; c++) {
       const cell = ws.getCell(r, c);
       cell.font = { bold: true };
@@ -102,7 +102,7 @@ export default function Pxvt04Paper({ specId, defaultUnit = "" }: { specId: stri
   const { layout, rows: body } = built;
   const period = `THÁNG ${pad(month)} NĂM ${year}`;
   const unitText = unit || "Tất cả";
-  const heads = [1, 2, 3, 4].map((r) => layout.heads.filter((h) => h.r === r));
+  const heads = [1, 2, 3].map((r) => layout.heads.filter((h) => h.r === r));
   const fmt = (r: Pxvt04Row, j: number) => fmtCross(r.cells[j], layout.cols[j].scale);
 
   return (
