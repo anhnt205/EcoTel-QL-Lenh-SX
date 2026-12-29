@@ -88,3 +88,5 @@ pgdata/
 # ======================================
 .DS_Store
 Thumbs.db
+# kho goi pnpm cuc bo (khong commit)
+.pnpm-store/
