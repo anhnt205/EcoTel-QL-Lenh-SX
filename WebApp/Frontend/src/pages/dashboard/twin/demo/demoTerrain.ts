@@ -12,9 +12,9 @@ const R_NEAR = 460; // trong bán kính này quanh đường: địa hình theo 
 const R_BLEND = 140; // sát đường hơn mức này: 100 % theo đường
 const R_IDW = 520;
 const EPS2 = 15 * 15;
-const HILL_PER_M = 0.075; // đồi dốc lên bao nhiêu mét cho mỗi mét xa khai trường
-const HILL_MAX = 150;
-const BENCH_M = 9; // bậc thang khai thác (ước lượng): lòng moong xa đường được lượn thành các bậc cao ~9 m
+const HILL_PER_M = 0.05; // đồi dốc lên bao nhiêu mét cho mỗi mét xa khai trường
+const HILL_MAX = 105;
+const BENCH_M = 7; // bậc thang khai thác (ước lượng): lòng moong xa đường được lượn thành các bậc cao ~9 m
 const BENCH_FROM = 40; // sát đường hơn mức này giữ mặt đường phẳng/mượt (xe chạy trên đó)
 const BENCH_FULL = 120;
 
@@ -23,7 +23,16 @@ export interface RoadSample {
     z: number;
     y: number;
 }
+export interface TerrainBounds {
+    x0: number;
+    z0: number;
+    x1: number;
+    z1: number;
+}
 export interface DemoTerrain {
+    /** góc (x, z) của đỉnh lưới đầu tiên */
+    ox: number;
+    oz: number;
     nx: number;
     nz: number;
     step: number;
@@ -57,7 +66,7 @@ const terrace = (v: number) => {
     const t = v / BENCH_M;
     const f = Math.floor(t);
     const r = t - f;
-    const k = Math.min(1, Math.max(0, (r - 0.55) / 0.45));
+    const k = Math.min(1, Math.max(0, (r - 0.35) / 0.65));
     return (f + k * k * (3 - 2 * k)) * BENCH_M;
 };
 
@@ -95,10 +104,12 @@ export function roadSamples(): RoadSample[] {
     return out;
 }
 
-export function buildDemoTerrain(veg: VegGrid | null = null): DemoTerrain {
+export function buildDemoTerrain(veg: VegGrid | null = null, bounds: TerrainBounds = { x0: 0, z0: 0, x1: IMG_W_M, z1: IMG_H_M }): DemoTerrain {
     const step = TERRAIN_STEP_M;
-    const nx = Math.floor(IMG_W_M / step) + 1;
-    const nz = Math.floor(IMG_H_M / step) + 1;
+    const ox = bounds.x0;
+    const oz = bounds.z0;
+    const nx = Math.floor((bounds.x1 - ox) / step) + 1;
+    const nz = Math.floor((bounds.z1 - oz) / step) + 1;
     const samples = roadSamples();
     // băm không gian
     const hash = new Map<number, number[]>();
@@ -135,9 +146,9 @@ export function buildDemoTerrain(veg: VegGrid | null = null): DemoTerrain {
     let mn = Infinity;
     let mx = -Infinity;
     for (let j = 0; j < nz; j++) {
-        const z = j * step;
+        const z = oz + j * step;
         for (let i = 0; i < nx; i++) {
-            const x = i * step;
+            const x = ox + i * step;
             // khoảng cách tới hộp bao mạng đường: xa hơn R_IDW + R_NEAR thì chắc chắn là đồi (khỏi quét)
             const ddx = Math.max(bx0 - x, 0, x - bx1);
             const ddz = Math.max(bz0 - z, 0, z - bz1);
@@ -170,7 +181,7 @@ export function buildDemoTerrain(veg: VegGrid | null = null): DemoTerrain {
                     dmin = Math.sqrt(best);
                     // xa đường: lượn bậc thang + vách nhấp nhô (không đụng tới mặt đường)
                     const wb = smooth(BENCH_FROM, BENCH_FULL, dmin);
-                    if (wb > 0) hm += wb * (terrace(hm) - hm + 2.6 * (vnoise(x / 40, z / 40) - 0.5) + 1.4 * (vnoise(x / 15, z / 15) - 0.5));
+                    if (wb > 0) hm += wb * (terrace(hm) - hm + 1.8 * (vnoise(x / 40, z / 40) - 0.5) + 0.8 * (vnoise(x / 15, z / 15) - 0.5));
                 }
             }
             const m = 1 - smooth(R_BLEND, R_NEAR, dmin);
@@ -182,13 +193,13 @@ export function buildDemoTerrain(veg: VegGrid | null = null): DemoTerrain {
         }
     }
     const heightAt = (x: number, z: number): number => {
-        const fx = Math.min(nx - 1.0001, Math.max(0, x / step));
-        const fz = Math.min(nz - 1.0001, Math.max(0, z / step));
+        const fx = Math.min(nx - 1.0001, Math.max(0, (x - ox) / step));
+        const fz = Math.min(nz - 1.0001, Math.max(0, (z - oz) / step));
         const i = Math.floor(fx);
         const j = Math.floor(fz);
         const tx = fx - i;
         const tz = fz - j;
         return (h[j * nx + i] * (1 - tx) + h[j * nx + i + 1] * tx) * (1 - tz) + (h[(j + 1) * nx + i] * (1 - tx) + h[(j + 1) * nx + i + 1] * tx) * tz;
     };
-    return { nx, nz, step, h, min: mn, max: mx, heightAt };
+    return { ox, oz, nx, nz, step, h, min: mn, max: mx, heightAt };
 }

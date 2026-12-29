@@ -11,11 +11,13 @@ import { DEMO_CYCLES, DEMO_EQUIPMENT, DEMO_NODES, DEMO_ROADS, DEMO_TIERS, DEMO_W
 import { pointAt, route, Route } from './demoGraph';
 import { advanceSim, createDemoSim, DemoSim, ExcSim, recallToDepot, resumeShift, serviceOrder, STATE_COLOR, STATE_LABEL, trucksOf, TruckSim, TruckState } from './demoSim';
 import { buildDemoTerrain, DemoTerrain, roadElevation, VegGrid } from './demoTerrain';
+import { loadMosaic, mosaicUV } from './demoImagery';
+import { TWIN_ATTRIBUTION } from '../twinTiles';
 import { layoutLabels, LabelCand } from './demoLabels';
 
 const MONO = '"Roboto Mono", ui-monospace, monospace';
 const SKY = 0x5f7480;
-const EXAGGERATIONS = [1, 2, 3];
+const EXAGGERATIONS = [1, 1.5, 2.2];
 const SPEEDS = [1, 5, 20, 60];
 const TIER_COLOR: Record<string, string> = Object.fromEntries(DEMO_TIERS.map((t) => [t.id, t.color]));
 const RAMP_COLOR = '#ce90ff';
@@ -24,10 +26,10 @@ const RIB_STEP = 14; // bước lấy mẫu dải đường theo địa hình (m
 
 type Kind = 'excavator' | 'truck' | 'drill' | 'dozer';
 const SPRITE: Record<Kind, { url: string; w: number; ratio: number; halo: [number, number] }> = {
-    excavator: { url: '/image/twin-v2/excavator.webp', w: 56, ratio: 360 / 420, halo: [25, 29] },
-    truck: { url: '/image/twin-v2/truck.webp', w: 28, ratio: 271 / 320, halo: [13, 16] },
-    drill: { url: '/image/twin-v2/drill.webp', w: 26, ratio: 417 / 300, halo: [14, 17] },
-    dozer: { url: '/image/twin-v2/dozer.webp', w: 31, ratio: 296 / 340, halo: [14, 17] },
+    excavator: { url: '/image/twin-v2/excavator.webp', w: 70, ratio: 360 / 420, halo: [31, 36] },
+    truck: { url: '/image/twin-v2/truck.webp', w: 33, ratio: 271 / 320, halo: [15, 18] },
+    drill: { url: '/image/twin-v2/drill.webp', w: 34, ratio: 417 / 300, halo: [18, 21] },
+    dozer: { url: '/image/twin-v2/dozer.webp', w: 40, ratio: 296 / 340, halo: [18, 21] },
 };
 
 type SelKind = 'excavator' | 'truck' | 'drill' | 'dozer';
@@ -152,6 +154,7 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
     const [tick, setTick] = useState(0);
     const [listOpen, setListOpen] = useState(true);
     const [filterOpen, setFilterOpen] = useState(false);
+    const [imagery, setImagery] = useState<'sentinel' | 'esri'>('sentinel');
     const [shift, setShift] = useState<'on' | 'off'>('on'); // ca làm việc: on = xe chạy, off = đã gọi về kho
 
     // trạng thái mới nhất cho vòng khung hình (đọc qua ref để không dựng lại cảnh)
@@ -198,8 +201,8 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
         scene.background = new THREE.Color(SKY);
         scene.fog = new THREE.Fog(SKY, 5000, 15000);
         const camera = new THREE.PerspectiveCamera(40, 1, 5, 40000);
-        scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7280, 0.85));
-        const sun = new THREE.DirectionalLight(0xfff1d6, 1.35);
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7280, 1.0));
+        const sun = new THREE.DirectionalLight(0xfff1d6, 1.05);
         sun.position.set(-3200, 2600, -2000); // nắng thấp từ Tây Bắc: làm nổi bậc thang và vách moong
         scene.add(sun);
         const controls = new OrbitControls(camera, renderer.domElement);
@@ -505,7 +508,7 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
             const L = live.current;
             const free = Math.max(120, H - L.bottomInset - L.topInset);
             const lim = Math.min(1, free / H) * 0.96; // phần NDC dọc còn trống (khung đã được dịch để phần trống nằm giữa)
-            const elev = L.mode2d ? Math.PI / 2 - 0.0005 : (44 * Math.PI) / 180;
+            const elev = L.mode2d ? Math.PI / 2 - 0.0005 : (60 * Math.PI) / 180;
             const ty = groundY(bbox.cx, bbox.cz) - 15;
             const corners: THREE.Vector3[] = [];
             [bbox.x0, bbox.x1].forEach((x) => [bbox.z0, bbox.z1].forEach((z) => [0, 90].forEach((up) => corners.push(new THREE.Vector3(x, groundY(x, z) + up, z)))));
@@ -814,7 +817,9 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
                     veg[i] = Math.min(1, Math.max(0, (g - Math.max(r, b)) / 40));
                 }
                 const vg: VegGrid = { data: veg, w: gw, h: gh };
-                terrain = buildDemoTerrain(vg);
+                // địa hình chỉ dựng quanh khai trường (lề 750 m) — vùng đó có ảnh vệ tinh nét cao Esri; ngoài vùng không cần
+                const region = { x0: Math.max(0, bbox.x0 - 750), z0: Math.max(0, bbox.z0 - 750), x1: Math.min(IMG_W_M, bbox.x1 + 750), z1: Math.min(IMG_H_M, bbox.z1 + 750) };
+                terrain = buildDemoTerrain(vg, region);
                 const T = terrain;
                 const geo = new THREE.BufferGeometry();
                 terrainPos = new Float32Array(T.nx * T.nz * 3);
@@ -822,10 +827,10 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
                 for (let j = 0; j < T.nz; j++)
                     for (let i = 0; i < T.nx; i++) {
                         const k2 = j * T.nx + i;
-                        terrainPos[k2 * 3] = i * T.step;
-                        terrainPos[k2 * 3 + 2] = j * T.step;
-                        uv[k2 * 2] = (i * T.step) / IMG_W_M;
-                        uv[k2 * 2 + 1] = 1 - (j * T.step) / IMG_H_M;
+                        terrainPos[k2 * 3] = T.ox + i * T.step;
+                        terrainPos[k2 * 3 + 2] = T.oz + j * T.step;
+                        uv[k2 * 2] = (T.ox + i * T.step) / IMG_W_M;
+                        uv[k2 * 2 + 1] = 1 - (T.oz + j * T.step) / IMG_H_M;
                     }
                 const idx = new Uint32Array((T.nx - 1) * (T.nz - 1) * 6);
                 let q = 0;
@@ -843,7 +848,8 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
                         idx[q++] = d;
                     }
                 geo.setAttribute('position', new THREE.BufferAttribute(terrainPos, 3));
-                geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+                const uvAttr = new THREE.BufferAttribute(uv, 2);
+                geo.setAttribute('uv', uvAttr);
                 geo.setIndex(new THREE.BufferAttribute(idx, 1));
                 const tex = new THREE.Texture(img);
                 tex.colorSpace = THREE.SRGBColorSpace;
@@ -893,6 +899,27 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
                 setStatus('ok');
                 refreshSel();
                 markDirty();
+                // nâng ảnh nền lên Esri World Imagery (≈1,1 m/px) khi tải xong; lỗi mạng → giữ ảnh Sentinel
+                void loadMosaic(region, () => disposed)
+                    .then((m) => {
+                        if (!m || disposed) return;
+                        const t2 = new THREE.CanvasTexture(m.canvas);
+                        t2.colorSpace = THREE.SRGBColorSpace;
+                        t2.anisotropy = renderer.capabilities.getMaxAnisotropy();
+                        for (let j = 0; j < T.nz; j++)
+                            for (let i = 0; i < T.nx; i++) {
+                                const [u, v] = mosaicUV(m.plan, T.ox + i * T.step, T.oz + j * T.step);
+                                uv[(j * T.nx + i) * 2] = u;
+                                uv[(j * T.nx + i) * 2 + 1] = v;
+                            }
+                        uvAttr.needsUpdate = true;
+                        mat.map = t2;
+                        mat.needsUpdate = true;
+                        disposers.push(() => t2.dispose());
+                        setImagery('esri');
+                        markDirty();
+                    })
+                    .catch(() => undefined);
             } catch (err) {
                 console.error('[TwinDemo3D]', err);
                 setStatus('fail');
@@ -1113,7 +1140,7 @@ export default function TwinDemo3D({ bottomInset = 0, topInset = 0 }: Props) {
             </Box>
 
             <Typography sx={{ position: 'absolute', left: 8, bottom: bottomInset + 36, zIndex: 3, maxWidth: '46%', fontFamily: MONO, fontSize: 9.5, lineHeight: 1.3, color: 'rgba(229,231,235,.85)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
-                Sentinel-2: 11/10/2026 • Địa hình 3D ước lượng (chưa có DEM/DTM) • Đường, điểm xúc, thiết bị là DỮ LIỆU MÔ PHỎNG (SIMULATED), không dùng để điều độ
+                {imagery === 'esri' ? TWIN_ATTRIBUTION : 'Sentinel-2: 11/10/2026'} • Địa hình 3D ước lượng (chưa có DEM/DTM) • Đường, điểm xúc, thiết bị là DỮ LIỆU MÔ PHỎNG (SIMULATED), không dùng để điều độ
             </Typography>
         </Box>
     );

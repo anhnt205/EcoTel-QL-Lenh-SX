@@ -127,6 +127,32 @@ export function lonLatToWorld(lon: number, lat: number): [number, number] {
     return [e - X0, Y0 - n];
 }
 
+/** UTM zone 48N → [kinh độ, vĩ độ] (nghịch đảo của lonLatToUtm48; sai số dưới 1 cm ở vài km). */
+export function utm48ToLonLat(e: number, n: number): [number, number] {
+    const a = 6378137;
+    const f = 1 / 298.257223563;
+    const k0 = 0.9996;
+    const e2 = f * (2 - f);
+    const ep2 = e2 / (1 - e2);
+    const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+    const lon0 = ((48 * 6 - 183) * Math.PI) / 180;
+    const x = e - 500000;
+    const mu = n / k0 / (a * (1 - e2 / 4 - (3 * e2 * e2) / 64 - (5 * e2 ** 3) / 256));
+    const phi1 = mu + ((3 * e1) / 2 - (27 * e1 ** 3) / 32) * Math.sin(2 * mu) + ((21 * e1 * e1) / 16 - (55 * e1 ** 4) / 32) * Math.sin(4 * mu) + ((151 * e1 ** 3) / 96) * Math.sin(6 * mu) + ((1097 * e1 ** 4) / 512) * Math.sin(8 * mu);
+    const N1 = a / Math.sqrt(1 - e2 * Math.sin(phi1) ** 2);
+    const T1 = Math.tan(phi1) ** 2;
+    const C1 = ep2 * Math.cos(phi1) ** 2;
+    const R1 = (a * (1 - e2)) / (1 - e2 * Math.sin(phi1) ** 2) ** 1.5;
+    const D = x / (N1 * k0);
+    const phi = phi1 - ((N1 * Math.tan(phi1)) / R1) * ((D * D) / 2 - ((5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * D ** 4) / 24 + ((61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * D ** 6) / 720);
+    const lam = lon0 + (D - ((1 + 2 * T1 + C1) * D ** 3) / 6 + ((5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * D ** 5) / 120) / Math.cos(phi1);
+    return [(lam * 180) / Math.PI, (phi * 180) / Math.PI];
+}
+/** [x, z] mét trong cảnh → [kinh độ, vĩ độ]. */
+export function worldToLonLat(x: number, z: number): [number, number] {
+    return utm48ToLonLat(x + X0, Y0 - z);
+}
+
 // ---- Đọc dữ liệu ----
 type Props = Record<string, unknown>;
 const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
