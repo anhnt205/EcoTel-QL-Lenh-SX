@@ -117,6 +117,12 @@ export interface Pxvt04Row {
   cells: (number | null)[];
 }
 
+/**
+ * Giá trị 4a không có cột riêng, cộng cùng cột khác [4a, cột]: "GCĐ" vào đất gia cố đường; "Bun.dbtb" / "DU.dbtb"
+ * (2026-12-30) ở lại cột chủng loại gốc Bùn CN / Đất ướt CN nên số báo cáo không đổi.
+ */
+export const SAME_COLUMN_4A: [string, string][] = [["GCĐ", "PCMB"], ["Bun.dbtb", "Bun CN"], ["DU.dbtb", "D.uot CN"]];
+
 /** 4a không có cột riêng nhưng Excel cộng vào cột khác (so khớp sau foldVi). */
 const MOVED_4A = ["DaBunKe", "Dat.dbtb"].map((c) => foldVi(c).trim());
 
@@ -144,7 +150,7 @@ const addTo = (acc: Acc, k: string, v: number | null | undefined) => {
 function accumulate(lines: CrossLine[], measures: [string, string, string]): Acc {
   const acc: Acc = new Map();
   const byCode = new Map(PXVT04_GROUPS.map((g) => [foldVi(g.code).trim(), g.code]));
-  byCode.set("gcd", "PCMB"); // 4a "GCĐ" (nơi nhận tải "…Gia cố đường") cộng cùng cột đất gia cố đường
+  for (const [from, to] of SAME_COLUMN_4A) byCode.set(foldVi(from).trim(), to);
   for (const l of lines) {
     const raw = foldVi(l.x?.clh4a).trim();
     // công thức Excel: đá bunke và đất đổ bồi trộn bùn — m3, tấn vào cột Đất công nghệ; Tkm vào cột Đất HSB

@@ -94,6 +94,7 @@ public final class CargoCoding {
      *   IF(RIGHT(G,4)="KPMB","KPMB", IF(RIGHT(G,2)="PA","PA", IF(BT="xitNK","daxit",""))))))
      * </pre>
      * Thêm 2026-12-28 (chủ dự án): nơi nhận tải kết thúc "Gia cố đường" → "GCĐ" (4a và 5a cũng là GCĐ).
+     * Thêm 2026-12-30 (chủ dự án): nơi nhận tải kết thúc "GCĐ" → "GCĐ", kết thúc "daxit" → "daxit"; không phân biệt hoa thường.
      * G = nơi nhận tải, BT = mã hoá hàng. Không lưu vào cột {@code seam_kpmb} (cột đó vẫn chỉ KPMB/rỗng).
      */
     public static String seamKind(String receivingPoint, String cargoCode) {
@@ -103,31 +104,40 @@ public final class CargoCoding {
         if (endsWith(g, "PCMB")) return "PCMB";
         if (endsWith(g, KPMB)) return KPMB;
         if (endsWith(g, "PA")) return "PA";
-        if (endsWith(g, "Gia cố đường")) return GCD;
-        if ("xitNK".equalsIgnoreCase(trim(cargoCode))) return "daxit";
+        if (endsWith(g, "Gia cố đường") || endsWith(g, GCD)) return GCD;
+        if (endsWith(g, "daxit") || "xitNK".equalsIgnoreCase(trim(cargoCode))) return "daxit";
         return "";
     }
 
     /**
-     * Cột 4a: {@code IF(BV="KPMB","KPMB",IF(BV="PCMB","PCMB",IF(AND(BV="PA.BUN",BZ="Dat.CN"),"Dat.dbtb",
-     * IF(BV="PA","PA",IF(BV="daxit","daxit",BZ)))))} — BZ = CLH-Mẫu 4a (danh mục Chủng loại hàng).
+     * Cột CA (4a), công thức chủ dự án 2026-12-30 (so chữ không phân biệt hoa thường):
+     * <pre>
+     * IF(BV="GCĐ","GCĐ", IF(BV="PCMB","PCMB", IF(AND(BV="PA.BUN",BZ="Dat.CN"),"Dat.dbtb",
+     *   IF(AND(BV="PA.BUN",BZ="Bun CN"),"Bun.dbtb", IF(AND(BV="PA.BUN",BZ="D.uot CN"),"DU.dbtb",
+     *   IF(BV="PA","PA", IF(BV="daxit","daxit",BZ)))))))
+     * </pre>
+     * BZ = CLH-Mẫu 4a (danh mục Chủng loại hàng). Công thức mới KHÔNG có nhánh KPMB: nơi nhận tải đuôi KPMB lấy BZ.
      */
     public static String clh4a(String seamKind, String mau4a) {
-        if (KPMB.equals(seamKind)) return KPMB;
-        if ("PCMB".equals(seamKind)) return "PCMB";
-        if (GCD.equals(seamKind)) return GCD;
-        if ("PA.BUN".equals(seamKind) && "Dat.CN".equalsIgnoreCase(trim(mau4a))) return "Dat.dbtb";
-        if ("PA".equals(seamKind)) return "PA";
-        if ("daxit".equals(seamKind)) return "daxit";
+        if (GCD.equalsIgnoreCase(seamKind)) return GCD;
+        if ("PCMB".equalsIgnoreCase(seamKind)) return "PCMB";
+        if ("PA.BUN".equalsIgnoreCase(seamKind)) {
+            String mau = trim(mau4a);
+            if ("Dat.CN".equalsIgnoreCase(mau)) return "Dat.dbtb";
+            if ("Bun CN".equalsIgnoreCase(mau)) return "Bun.dbtb";
+            if ("D.uot CN".equalsIgnoreCase(mau)) return "DU.dbtb";
+        }
+        if ("PA".equalsIgnoreCase(seamKind)) return "PA";
+        if ("daxit".equalsIgnoreCase(seamKind)) return "daxit";
         return mau4a;
     }
 
     /** Cột 5a: {@code IF(CA="KPMB","KPMB",IF(CA="PCMB","PCMB",IF(CA="PA","PA",BX)))} — CA = 4a, BX = CLH-Mẫu 5a. */
     public static String clh5a(String clh4a, String mau5a) {
-        if (KPMB.equals(clh4a)) return KPMB;
-        if ("PCMB".equals(clh4a)) return "PCMB";
-        if (GCD.equals(clh4a)) return GCD;
-        if ("PA".equals(clh4a)) return "PA";
+        if (KPMB.equalsIgnoreCase(clh4a)) return KPMB;
+        if ("PCMB".equalsIgnoreCase(clh4a)) return "PCMB";
+        if (GCD.equalsIgnoreCase(clh4a)) return GCD;
+        if ("PA".equalsIgnoreCase(clh4a)) return "PA";
         return mau5a;
     }
 

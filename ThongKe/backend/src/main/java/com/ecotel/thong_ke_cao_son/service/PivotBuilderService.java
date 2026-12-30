@@ -52,18 +52,23 @@ public class PivotBuilderService {
     private static final String G = "btrim(COALESCE(lp.name, ''))";
     private static final String MA_VIA = "(CASE"
             + " WHEN right(" + G + ", 6) ILIKE 'PA.BUN' THEN 'PA.BUN'"
-            + " WHEN right(" + G + ", 9) = 'CẠP LĐ+80' THEN 'CẠP LĐ+80'"
+            + " WHEN normalize(" + G + ", NFC) ILIKE '%CẠP LĐ+80' THEN 'CẠP LĐ+80'"
             + " WHEN right(" + G + ", 4) ILIKE 'PCMB' THEN 'PCMB'"
             + " WHEN right(" + G + ", 4) ILIKE 'KPMB' THEN 'KPMB'"
             + " WHEN right(" + G + ", 2) ILIKE 'PA' THEN 'PA'"
             + " WHEN normalize(" + G + ", NFC) ILIKE '%Gia cố đường' THEN 'GCĐ'"
+            + " WHEN normalize(" + G + ", NFC) ILIKE '%GCĐ' THEN 'GCĐ'"
+            + " WHEN right(" + G + ", 5) ILIKE 'daxit' THEN 'daxit'"
             + " WHEN lower(btrim(COALESCE(pr.cargo_code, ''))) = 'xitnk' THEN 'daxit'"
             + " ELSE '' END)";
+    private static final String MAU_4A = "lower(btrim(COALESCE(m4.code, '')))";
     private static final String CLH_4A = "(CASE"
-            + " WHEN " + MA_VIA + " IN ('KPMB', 'PCMB', 'PA', 'GCĐ', 'daxit') THEN " + MA_VIA
-            + " WHEN " + MA_VIA + " = 'PA.BUN' AND m4.code = 'Dat.CN' THEN 'Dat.dbtb'"
+            + " WHEN " + MA_VIA + " IN ('GCĐ', 'PCMB', 'PA', 'daxit') THEN " + MA_VIA
+            + " WHEN " + MA_VIA + " = 'PA.BUN' AND " + MAU_4A + " = 'dat.cn' THEN 'Dat.dbtb'"
+            + " WHEN " + MA_VIA + " = 'PA.BUN' AND " + MAU_4A + " = 'bun cn' THEN 'Bun.dbtb'"
+            + " WHEN " + MA_VIA + " = 'PA.BUN' AND " + MAU_4A + " = 'd.uot cn' THEN 'DU.dbtb'"
             + " ELSE COALESCE(m4.code, '') END)";
-    private static final String CLH_5A = "(CASE WHEN " + CLH_4A + " IN ('KPMB', 'PCMB', 'PA', 'GCĐ') THEN " + CLH_4A
+    private static final String CLH_5A = "(CASE WHEN upper(" + CLH_4A + ") IN ('KPMB', 'PCMB', 'PA', 'GCĐ') THEN upper(" + CLH_4A + ")"
             + " ELSE COALESCE(m5.code, '') END)";
 
     public static final List<Dim> DIMS = List.of(

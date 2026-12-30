@@ -70,7 +70,25 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
     expect(v[layout.cols.findIndex((c) => c.key === "cungdo")]).toBeCloseTo(1500 / 427, 6);
   });
 
-  it("Ca xe theo Báo cáo Ca xe: mỗi (ngày, ca) có chuyến là 1 ca; dòng chủng loại cộng theo xe", () => {
+  it("Bun.dbtb / DU.dbtb ở lại cột Bùn công nghệ / Đất ướt CN (không rơi khỏi biểu), cả bảng dòng xe lẫn cột của Mẫu 04A", () => {
+    const s = KT_SPECS["KT-04A"];
+    const { lines } = toLines(s, [
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "Bun CN"], [10, 25, 70]),
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "Bun.dbtb"], [5, 12, 30]),
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "D.uot CN"], [7, 18, 50]),
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "du.DBTB"], [3, 8, 20]),
+    ]);
+    const { layout, rows } = buildPxvt04(lines, ["totalM3", "totalTon", "totalTkm"]);
+    const idx = (key: string, measure: string) => layout.cols.findIndex((c) => c.key === key && c.measure === measure);
+    const v = rows[0].cells;
+    expect([v[idx("Bun CN", "m3")], v[idx("D.uot CN", "m3")], v[idx("tongdat", "m3")]]).toEqual([15, 10, 25]);
+    for (const [name, m3] of [["Bùn công nghệ", 15], ["Đất ướt CN", 10]] as const) {
+      const col = s.columns!([]).find((c) => c.h2 === name && c.h3 === "m3")!;
+      expect(lines.filter((l) => col.pick(l)).reduce((t, l) => t + l.v.totalM3, 0)).toBe(m3);
+    }
+  });
+
+  it("Ca xe theo Báo cáo Ca xe:mỗi (ngày, ca) có chuyến là 1 ca; dòng chủng loại cộng theo xe", () => {
     const line = (vehicle: string, day: string, shift: string) => ({ keys: [vehicle, day, shift] });
     const shifts = shiftCounts([line("CAT-106", "01", "1"), line("CAT-106", "01", "2"), line("CAT-106", "02", "1"), line("CAT-120", "01", "1"), line("CAT-999", "01", "1")]);
     expect(shifts!.get("CAT-106")).toBe(3);

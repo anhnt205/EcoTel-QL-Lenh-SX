@@ -38,9 +38,11 @@ class CargoCodingClh4a5aTest {
     }
 
     @Test
-    void paKpmbThiLayCa5aLan4a() {
+    void paThiLayCa5aLan4a_kpmbLayMau() {
         assertThat(tinh("11.ĐCS.PA", "", "DatSX", "D.uot")).containsExactly("PA", "PA");
-        assertThat(tinh("11.ĐCS.KPMB", "", "DatSX", "Dat HSB")).containsExactly("KPMB", "KPMB");
+        // công thức CA 2026-12-30 không có nhánh KPMB → 4a, 5a giữ mẫu danh mục (Mã vỉa vẫn là KPMB)
+        assertThat(CargoCoding.seamKind("11.ĐCS.KPMB", "")).isEqualTo("KPMB");
+        assertThat(tinh("11.ĐCS.KPMB", "", "DatSX", "Dat HSB")).containsExactly("DatSX", "Dat HSB");
     }
 
     @Test
@@ -49,6 +51,35 @@ class CargoCodingClh4a5aTest {
         assertThat(CargoCoding.seamKind("11.ĐCS.GIA CỐ ĐƯỜNG ", "xitNK")).isEqualTo("GCĐ");
         assertThat(CargoCoding.seamKind("Gia cố đường.11.ĐCS", "")).isEmpty();
         assertThat(tinh("11.ĐCS.Gia cố đường", "", "DatCN", "Dat.CN")).containsExactly("GCĐ", "GCĐ");
+    }
+
+    @Test
+    void paBunVoiBunCnVaDuotCnThanhDbtb() {
+        assertThat(tinh("11.ĐCS.PA.BUN", "", "DatCN", "Bun CN")).containsExactly("DatCN", "Bun.dbtb");
+        assertThat(tinh("11.ĐCS.PA.BUN", "", "DatCN", "D.uot CN")).containsExactly("DatCN", "DU.dbtb");
+        // chỉ đúng ba mẫu CN mới đổi
+        assertThat(tinh("11.ĐCS.PA.BUN", "", "DatSX", "Bun SX")).containsExactly("DatSX", "Bun SX");
+        assertThat(tinh("11.ĐCS.PA.BUN", "", "DatSX", "D.uot")).containsExactly("DatSX", "D.uot");
+        // không đổ tại PA.BUN thì giữ mẫu
+        assertThat(tinh("11.ĐCS", "", "DatCN", "Bun CN")).containsExactly("DatCN", "Bun CN");
+    }
+
+    @Test
+    void khongPhanBietHoaThuong() {
+        assertThat(tinh("11.đcs.pa.bun", "", "DatCN", "DAT.cn")).containsExactly("DatCN", "Dat.dbtb");
+        assertThat(tinh("11.ĐCS.Pa.Bun", "", "DatCN", "bun cn")).containsExactly("DatCN", "Bun.dbtb");
+        assertThat(tinh("11.ĐCS.pa.BUN", "", "DatCN", "d.UOT cn")).containsExactly("DatCN", "DU.dbtb");
+        assertThat(tinh("11.đcs.pcmb", "", "DatCN", "Dat.CN")).containsExactly("PCMB", "PCMB");
+        assertThat(tinh("11.đcs.pa", "", "DatSX", "D.uot")).containsExactly("PA", "PA");
+        assertThat(tinh("11.đcs.gcđ", "", "DatCN", "Dat.CN")).containsExactly("GCĐ", "GCĐ");
+        assertThat(tinh("11.ĐCS", "DAT_NK", "DatSX", "pcmb")).containsExactly("PCMB", "pcmb");
+    }
+
+    @Test
+    void noiNhanTaiGcdVaDaxit() {
+        assertThat(CargoCoding.seamKind("11.ĐCS.GCĐ", "")).isEqualTo("GCĐ");
+        assertThat(tinh("11.ĐCS.GCĐ", "", "DatCN", "Dat.CN")).containsExactly("GCĐ", "GCĐ");
+        assertThat(tinh("Bãi DaXit", "", "xitNK", "ThanSX")).containsExactly("xitNK", "daxit");
     }
 
     @Test
