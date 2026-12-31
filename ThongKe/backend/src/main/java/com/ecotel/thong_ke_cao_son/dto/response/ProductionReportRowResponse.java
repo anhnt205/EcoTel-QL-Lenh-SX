@@ -55,6 +55,8 @@ public class ProductionReportRowResponse {
     String maVia;
     String clh4a;
     String clh5a;
+    /** Cột "Bùn CN 5a" — {@code CargoCoding.bunCn5a} (2026-12-31). */
+    String bunCn5a;
     String seamGroupExcavatorKey;
     String acceptanceProduct;
 

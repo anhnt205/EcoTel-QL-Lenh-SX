@@ -317,6 +317,7 @@ public class ProductionReportService {
                 .maVia(clhTinh(trip)[2])
                 .clh4a(clhTinh(trip)[1])
                 .clh5a(clhTinh(trip)[0])
+                .bunCn5a(clhTinh(trip)[3])
                 .seamGroupExcavatorKey(r.getSeamGroupExcavatorKey())
                 .acceptanceProduct(r.getAcceptanceProduct())
                 .totalM3(r.getTotalM3())
@@ -466,20 +467,20 @@ public class ProductionReportService {
      * Cột 4a / 5a của bảng tính (chủ dự án chụp công thức 2026-12-27): suy ra từ đuôi Nơi nhận tải (BV mở rộng) và
      * CLH-Mẫu của chủng loại hàng — xem {@link CargoCoding#seamKind}, {@link CargoCoding#clh4a}, {@link CargoCoding#clh5a}.
      *
-     * @return {5a, 4a, Mã vỉa}
+     * @return {5a, 4a, Mã vỉa, Bùn CN 5a}
      */
     static String[] clhTinh(TransportReportTrip trip) {
         CargoType ct = trip != null ? trip.getCargoType() : null;
         String mau5 = ct != null && ct.getClhMau5a() != null ? emptyToNull(ct.getClhMau5a().getCode()) : null;
         String mau4 = ct != null && ct.getClhMau4a() != null ? emptyToNull(ct.getClhMau4a().getCode()) : null;
-        if (ct == null) return new String[] {null, null, null};
+        if (ct == null) return new String[] {null, null, null, null};
         ReceivingPoint rp = trip.getLoadingPoint();
         String g = rp == null ? null : (rp.getName() != null && !rp.getName().isBlank() ? rp.getName() : rp.getCode());
         String bt = ct.getTtlClh() != null ? ct.getTtlClh().getName() : null;
         String kind = CargoCoding.seamKind(g, bt);
         String c4 = CargoCoding.clh4a(kind, mau4);
         String c5 = CargoCoding.clh5a(c4, mau5);
-        return new String[] {emptyToNull(c5), emptyToNull(c4), emptyToNull(kind)};
+        return new String[] {emptyToNull(c5), emptyToNull(c4), emptyToNull(kind), CargoCoding.bunCn5a(g, ct.getCode(), c4)};
     }
 
     private static String emptyToNull(String s) {

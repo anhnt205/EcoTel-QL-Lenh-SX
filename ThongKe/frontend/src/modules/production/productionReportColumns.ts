@@ -206,6 +206,7 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   t("clhMau5a", "CLH (5a)"),
   t("clh4a", "4a"),
   t("clh5a", "5a"),
+  t("bunCn5a", "Bùn CN 5a"),
   n("densityNoMoisture", "Tỷ trọng (không QA)", 3, "CC"),
   n("totalTonNoMoisture", "Tổng KLVC TKE (tấn-không QA)", 5, "CD"),
   n("totalTkmNoMoisture", "Tổng TKE (tkm-không QA)", 3, "CE"),

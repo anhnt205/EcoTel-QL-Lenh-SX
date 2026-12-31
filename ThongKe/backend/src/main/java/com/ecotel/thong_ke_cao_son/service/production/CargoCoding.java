@@ -139,6 +139,42 @@ public final class CargoCoding {
         return mau5a;
     }
 
+    /**
+     * Cột "Bùn CN 5a" (chủ dự án 2026-12-31; cột EK của bảng tính), so chữ không phân biệt hoa thường, xét lần lượt:
+     * <ol>
+     * <li>4a = Bun.dbtb / DU.dbtb → Dat.dbtb.</li>
+     * <li>Chủng loại hàng B.TRON.CN / B.chan.CN, 4a ∈ {Bun CN, PCMB, PA, KPMB} và Nơi nhận tải đuôi PA.BUN → Dat.dbtb.</li>
+     * <li>Cũng điều kiện đó nhưng không đổ PA.BUN → quy đổi theo bảng (B.TRON.CN: Bun CN → B.TRON.CN, PCMB → BTRON.CN,
+     *     PA → BTRONCN, KPMB → BTRCN; B.chan.CN: Bun CN → B.chan.CN, PA → Bchan.CN, PCMB → BchanCN, KPMB → BchCN).</li>
+     * <li>Còn lại → "0".</li>
+     * </ol>
+     */
+    public static String bunCn5a(String receivingPoint, String cargoTypeCode, String clh4a) {
+        String a = trim(clh4a).toLowerCase(java.util.Locale.ROOT);
+        if (a.equals("bun.dbtb") || a.equals("du.dbtb")) return "Dat.dbtb";
+        String k = trim(cargoTypeCode);
+        String mapped = "";
+        if ("B.TRON.CN".equalsIgnoreCase(k)) {
+            mapped = switch (a) {
+                case "bun cn" -> "B.TRON.CN";
+                case "pcmb" -> "BTRON.CN";
+                case "pa" -> "BTRONCN";
+                case "kpmb" -> "BTRCN";
+                default -> "";
+            };
+        } else if ("B.chan.CN".equalsIgnoreCase(k)) {
+            mapped = switch (a) {
+                case "bun cn" -> "B.chan.CN";
+                case "pa" -> "Bchan.CN";
+                case "pcmb" -> "BchanCN";
+                case "kpmb" -> "BchCN";
+                default -> "";
+            };
+        }
+        if (mapped.isEmpty()) return "0";
+        return endsWith(trim(receivingPoint), "PA.BUN") ? "Dat.dbtb" : mapped;
+    }
+
     private static boolean endsWith(String s, String suffix) {
         String a = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC);
         String b = java.text.Normalizer.normalize(suffix, java.text.Normalizer.Form.NFC);

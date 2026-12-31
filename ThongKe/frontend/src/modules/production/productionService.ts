@@ -24,6 +24,7 @@ export interface ProductionReportRow {
   maVia: string | null; // Mã vỉa + cột 4a / 5a suy ra theo hàm bảng tính (2026-12-27)
   clh4a: string | null;
   clh5a: string | null;
+  bunCn5a: string | null; // cột "Bùn CN 5a" (2026-12-31)
   seamGroupExcavatorKey: string | null;
   acceptanceProduct: string | null;
   totalM3: number | null;
