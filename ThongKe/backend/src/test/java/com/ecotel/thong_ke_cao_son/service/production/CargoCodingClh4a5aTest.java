@@ -96,8 +96,6 @@ class CargoCodingClh4a5aTest {
         assertThat(CargoCoding.bunCn5a("11.ĐCS.PA.BUN", "B.TRON.CN", "Bun.dbtb")).isEqualTo("Dat.dbtb");
         assertThat(CargoCoding.bunCn5a("11.ĐCS", "B.chan.CN", "du.DBTB")).isEqualTo("Dat.dbtb");
         assertThat(CargoCoding.bunCn5a(null, null, "DU.dbtb")).isEqualTo("Dat.dbtb");
-        // Dat.dbtb không nằm trong điều kiện
-        assertThat(CargoCoding.bunCn5a("11.ĐCS.PA.BUN", "DBTron.CN", "Dat.dbtb")).isEqualTo("0");
     }
 
     @Test
@@ -105,22 +103,28 @@ class CargoCodingClh4a5aTest {
         String[][] bang = {
                 {"B.TRON.CN", "Bun CN", "B.TRON.CN"}, {"B.TRON.CN", "PCMB", "BTRON.CN"}, {"B.TRON.CN", "PA", "BTRONCN"},
                 {"B.TRON.CN", "KPMB", "BTRCN"}, {"B.TRON.CN", "Dat.CN", "0"},
-                {"B.chan.CN", "Bun CN", "B.chan.CN"}, {"B.chan.CN", "PA", "Bchan.CN"}, {"B.chan.CN", "PCMB", "BchanCN"},
-                {"B.chan.CN", "KPMB", "BchCN"}, {"B.chan.CN", "GCĐ", "0"}};
+                {"B.chan.CN", "PA", "Bchan.CN"}, {"B.chan.CN", "PCMB", "BchanCN"}, {"B.chan.CN", "KPMB", "BchCN"},
+                {"B.chan.CN", "Bun CN", "B.chan.CN"}, {"B.chan.CN", "GCĐ", "0"}};
         for (String[] r : bang) {
             assertThat(CargoCoding.bunCn5a("11.ĐCS", r[0], r[1])).as("%s + %s", r[0], r[1]).isEqualTo(r[2]);
         }
         assertThat(CargoCoding.bunCn5a("11.ĐCS", "b.tron.cn", "bun cn")).isEqualTo("B.TRON.CN");
         assertThat(CargoCoding.bunCn5a("11.ĐCS", "B.Chan.CN", "pcmb")).isEqualTo("BchanCN");
-        assertThat(CargoCoding.bunCn5a("11.ĐCS", "DAT_NK", "PCMB")).isEqualTo("0");
+    }
+
+    @Test
+    void bunCn5a_chungLoaiKhacThiLay4a() {
+        assertThat(CargoCoding.bunCn5a("11.ĐCS.PA.BUN", "DBTron.CN", "Dat.dbtb")).isEqualTo("Dat.dbtb");
+        assertThat(CargoCoding.bunCn5a("11.ĐCS.PA.BUN", "DAT_NK", "PCMB")).isEqualTo("PCMB");
+        assertThat(CargoCoding.bunCn5a("11.ĐCS", "B.DUot.CN", "Bun CN")).isEqualTo("Bun CN");
+        assertThat(CargoCoding.bunCn5a("11.ĐCS", "DAT_NK", null)).isNull();
     }
 
     @Test
     void bunCn5a_doTaiPaBunThiLaDatDbtb() {
         assertThat(CargoCoding.bunCn5a("11.ĐCS.PA.BUN", "B.TRON.CN", "PCMB")).isEqualTo("Dat.dbtb");
-        assertThat(CargoCoding.bunCn5a("11.đcs.pa.bun", "b.chan.cn", "PA")).isEqualTo("Dat.dbtb");
-        // chủng loại khác thì đuôi PA.BUN không đủ
-        assertThat(CargoCoding.bunCn5a("11.ĐCS.PA.BUN", "DAT_NK", "PCMB")).isEqualTo("0");
+        assertThat(CargoCoding.bunCn5a("11.đcs.pa.bun", "b.chan.cn", "Bun CN")).isEqualTo("Dat.dbtb");
+        assertThat(CargoCoding.bunCn5a("11.ĐCS.PA.BUN", "B.chan.CN", "Dat.CN")).isEqualTo("0");
     }
 
     @Test

@@ -480,7 +480,7 @@ public class ProductionReportService {
         String kind = CargoCoding.seamKind(g, bt);
         String c4 = CargoCoding.clh4a(kind, mau4);
         String c5 = CargoCoding.clh5a(c4, mau5);
-        return new String[] {emptyToNull(c5), emptyToNull(c4), emptyToNull(kind), CargoCoding.bunCn5a(g, ct.getCode(), c4)};
+        return new String[] {emptyToNull(c5), emptyToNull(c4), emptyToNull(kind), emptyToNull(CargoCoding.bunCn5a(g, ct.getCode(), c4))};
     }
 
     private static String emptyToNull(String s) {
