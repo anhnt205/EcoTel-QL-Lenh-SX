@@ -145,12 +145,11 @@ public final class CargoCoding {
      * IFS(OR(CA="bun.dbtb",CA="DU.dbtb"), "dat.dbtb",
      *     AND(RIGHT(G,6)="PA.BUN", OR(K="B.TRON.CN",K="B.chan.CN"), OR(CA="Bun CN",CA="PCMB",CA="PA",CA="KPMB")), "dat.dbtb",
      *     K="B.TRON.CN", SWITCH(CA, "Bun CN","B.TRON.CN", "PCMB","BTRON.CN", "PA","BTRONCN", "KPMB","BTRCN", 0),
-     *     K="B.chan.CN", SWITCH(CA, "Bun CN","B.chan.CN", "PA","Bchan.CN", "PCMB","BchanCN", "KPMB","BchCN", 0),
+     *     K="B.chan.CN", SWITCH(CA, "PA","Bchan.CN", "PCMB","BchanCN", "KPMB","BchCN", 0),
      *     TRUE, CA)
      * </pre>
-     * CA = 4a, G = nơi nhận tải, K = mã chủng loại hàng. Riêng dòng B.chan.CN + "Bun CN" lấy theo cột EK sheet "tinh toan"
-     * (công thức nhắn tay ghi "Bun.dbtb", nhánh đó không bao giờ tới vì điều kiện đầu đã bắt). Kết quả đổi bùn ghi "Dat.dbtb"
-     * cùng kiểu chữ với cột 4a.
+     * CA = 4a, G = nơi nhận tải, K = mã chủng loại hàng. B.chan.CN + "Bun CN" (không đổ PA.BUN) ra "0" theo bảng quy đổi chủ dự án
+     * gửi lại cùng ngày (khác cột EK sheet "tinh toan" cũ). Kết quả đổi bùn ghi "Dat.dbtb" cùng kiểu chữ với cột 4a.
      */
     public static String bunCn5a(String receivingPoint, String cargoTypeCode, String clh4a) {
         String a = trim(clh4a).toLowerCase(java.util.Locale.ROOT);
@@ -170,7 +169,6 @@ public final class CargoCoding {
             };
         }
         return switch (a) {
-            case "bun cn" -> "B.chan.CN";
             case "pa" -> "Bchan.CN";
             case "pcmb" -> "BchanCN";
             case "kpmb" -> "BchCN";

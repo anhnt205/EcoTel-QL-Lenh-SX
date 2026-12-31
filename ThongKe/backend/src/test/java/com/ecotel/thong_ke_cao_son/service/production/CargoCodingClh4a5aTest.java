@@ -104,7 +104,7 @@ class CargoCodingClh4a5aTest {
                 {"B.TRON.CN", "Bun CN", "B.TRON.CN"}, {"B.TRON.CN", "PCMB", "BTRON.CN"}, {"B.TRON.CN", "PA", "BTRONCN"},
                 {"B.TRON.CN", "KPMB", "BTRCN"}, {"B.TRON.CN", "Dat.CN", "0"},
                 {"B.chan.CN", "PA", "Bchan.CN"}, {"B.chan.CN", "PCMB", "BchanCN"}, {"B.chan.CN", "KPMB", "BchCN"},
-                {"B.chan.CN", "Bun CN", "B.chan.CN"}, {"B.chan.CN", "GCĐ", "0"}};
+                {"B.chan.CN", "Bun CN", "0"}, {"B.chan.CN", "GCĐ", "0"}};
         for (String[] r : bang) {
             assertThat(CargoCoding.bunCn5a("11.ĐCS", r[0], r[1])).as("%s + %s", r[0], r[1]).isEqualTo(r[2]);
         }
