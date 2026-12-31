@@ -29,6 +29,22 @@ describe("Mẫu 5A / 6A đúng Excel: STK + TĐ, nhóm theo cột 5a, xe theo kh
     expect([pxvtName("PXVT1"), codeNorm("SPNT.BC")]).toEqual(["PXVT1", "spntbc"]);
   });
 
+  it("chuyến bùn đổ PA.BUN (4a Bun.dbtb) là đất đổ bồi trộn bùn, không phải bùn trộn CN — vẫn đếm chuyến ở dòng máy (cột Bùn CN 5a của Excel)", () => {
+    const s = KT_SPECS["5A"];
+    const table = buildCross(s, toLines(s, [
+      { keys: ["P9.", "CAT777E_C", "DatCN", "Bun CN", "B.TRON.CN", "CTKT1", "PXVT1"], values: [3, 90, 270] },
+      { keys: ["P9.", "CAT777E_C", "DatCN", "Bun.dbtb", "B.TRON.CN", "CTKT1", "PXVT1"], values: [2, 60, 180] },
+      { keys: ["P9.", "CAT777E_C", "DatCN", "DU.dbtb", "D.UOT.CN", "CTKT1", "PXVT1"], values: [1, 30, 90] },
+      { keys: ["P9.", "CAT777E_C", "DatCN", "Dat.dbtb", "Nomin.CN", "CTKT1", "PXVT1"], values: [4, 120, 360] },
+    ]).lines);
+    const trips = table.columns.findIndex((c) => c.h1 === "CAT777E_C" && c.h3 === "Chuyến");
+    const of = (kind: string, label: string) => table.rows.find((r) => r.kind === kind && r.label === label)!.cells;
+    expect(of("note", "Trong đó: Bùn trộn CN")[trips]).toBe(3);
+    expect(of("note", "Trong đó đất đổ bồi trộn bùn")[trips]).toBe(7);
+    // dòng máy đếm mọi chuyến trừ 3 chuyến bùn trộn CN; m3 cộng đủ
+    expect([of("row", "P9.")[trips], of("row", "P9.")[trips + 1]]).toEqual([7, 300]);
+  });
+
   // keys: excavator, xe_khoá, clh5a, clh4a, cargoTypeCode, excavatorUnitCode, vehicleUnitCode — values: tripCount, totalM3, totalTkm
   const raw = [
     { keys: ["P9.", "CAT777E_C", "SPNT", "Dat HSB", "", "CTKT1", "PXVT1"], values: [10, 300, 900] },

@@ -5,6 +5,8 @@
  * Dòng cố định theo mẫu (mục, nhóm mã 5a, dòng a, b, c… theo đơn vị xúc, dòng "Trong đó", dòng kiểm tra tổng); máy xúc chỉ hiện khi có số.
  * Công thức Excel: chuyến bùn trộn / bùn chặn được ghi 2 dòng (B.TRON + DBTron, mỗi dòng một phần khối lượng) nên CỘT CHUYẾN của dòng máy
  * Đất CBSX, Đất CN trừ dòng bùn (mỗi chuyến đếm một lần); cột m3 và Tkm không trừ. Hàm thuần — có test (tests/pxvt56.test.ts).
+ * Dòng "Trong đó" của Đất CN lọc theo cột Bùn CN 5a (EK) của Excel: chuyến 4a Dat.dbtb / Bun.dbtb / DU.dbtb là "đất đổ bồi trộn bùn",
+ * nên chuyến bùn đổ PA.BUN (4a Bun.dbtb) không tính vào "bùn trộn CN / bùn chặn CN" và vẫn được đếm chuyến ở dòng máy.
  */
 import { blankLabel, foldVi, natural, type CrossColumn, type CrossLine, type CrossRow, type CrossSpec } from "./crossForm";
 
@@ -27,8 +29,14 @@ const MUD = ["btron", "bchan", "btroncn", "bchancn"];
 type Pick = [string, string, (l: CrossLine) => boolean];
 const byCargo = (label: string, code: string): Pick => [label, code, (l) => cargo(l) === codeNorm(code)];
 const by4a = (label: string, code: string): Pick => [label, code, (l) => x4(l) === codeNorm(code)];
-const CN_NOTES = [byCargo("Trong đó: Bùn trộn CN", "B.TRON.CN"), byCargo("Trong đó: Bùn chặn CN", "B.chan.CN")];
-const CN_END = [byCargo("Kiểm tra tổng B.TRON.CN", "B.TRON.CN"), byCargo("Kiểm tra tổng B.chan.CN", "B.chan.CN")];
+/** Cột Bùn CN 5a = "dat.dbtb" nhờ 4a đã đổi theo nơi đổ PA.BUN: Bun.dbtb, DU.dbtb (luật 1 của cột này). */
+const toDbtb = (l: CrossLine) => ["bundbtb", "dudbtb"].includes(x4(l));
+/** "đất đổ bồi trộn bùn" = mọi chuyến có Bùn CN 5a = dat.dbtb (gồm cả 4a Dat.dbtb). */
+const dbtbNote: Pick = ["Trong đó đất đổ bồi trộn bùn", "Dat.dbtb", (l) => x4(l) === "datdbtb" || toDbtb(l)];
+/** Dòng bùn CN theo mã hàng, trừ chuyến đã thành đất đổ bồi trộn bùn. */
+const byMudCn = (label: string, code: string): Pick => [label, code, (l) => cargo(l) === codeNorm(code) && !toDbtb(l)];
+const CN_NOTES = [byMudCn("Trong đó: Bùn trộn CN", "B.TRON.CN"), byMudCn("Trong đó: Bùn chặn CN", "B.chan.CN")];
+const CN_END = [byMudCn("Kiểm tra tổng B.TRON.CN", "B.TRON.CN"), byMudCn("Kiểm tra tổng B.chan.CN", "B.chan.CN")];
 
 interface Block {
   no: string;
@@ -62,8 +70,8 @@ const BLOCKS5: { no: string; label: string; blocks: Block[] }[] = [
       },
       {
         no: "3", label: "Đất CN", code: "DatCN", codes: ["datcn"], units: UNITS_DAT, machines: true, excludeMud: true,
-        notes: [...CN_NOTES, byCargo("Trong đó: Bùn ướt CN", "B.DUot.CN"), by4a("Trong đó đất đổ bồi trộn bùn", "Dat.dbtb"), by4a("Trong đó đá bunke", "DaBunKe")],
-        end: [...CN_END, byCargo("Kiểm tra tổng B.DUot.CN", "B.DUot.CN"), by4a("Trong đó đất đổ bồi trộn bùn", "Dat.dbtb"), by4a("Trong đó đá bunke", "DaBunKe")],
+        notes: [...CN_NOTES, byCargo("Trong đó: Bùn ướt CN", "B.DUot.CN"), dbtbNote, by4a("Trong đó đá bunke", "DaBunKe")],
+        end: [...CN_END, byCargo("Kiểm tra tổng B.DUot.CN", "B.DUot.CN"), dbtbNote, by4a("Trong đó đá bunke", "DaBunKe")],
       },
       { no: "4", label: "Đất PA", code: "PA", codes: ["pa"], units: UNITS_DAT, machines: true, notes: CN_NOTES, end: CN_END },
       { no: "5", label: "Đất CN gia cố đường do sụt lún", code: "PCMB", codes: ["pcmb", "gcd"], units: UNITS_DAT, machines: true, notes: CN_NOTES, end: CN_END },
@@ -102,7 +110,7 @@ const BLOCKS6: Block[] = [
 type Cells = (sub: CrossLine[]) => (number | null)[];
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
 const counted = (b: Block, lines: CrossLine[]) =>
-  b.excludeMud ? lines.map((l) => (MUD.includes(cargo(l)) ? { ...l, v: { ...l.v, tripCount: null } } : l)) : lines;
+  b.excludeMud ? lines.map((l) => (MUD.includes(cargo(l)) && !toDbtb(l) ? { ...l, v: { ...l.v, tripCount: null } } : l)) : lines;
 
 /** Dòng a, b, c… theo đơn vị xúc: đơn vị cố định của mẫu rồi đơn vị khác có số. */
 function unitRows(units: string[], lines: CrossLine[], cells: Cells): CrossRow[] {
