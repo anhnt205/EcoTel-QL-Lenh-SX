@@ -38,10 +38,10 @@ class CargoCodingClh4a5aTest {
     }
 
     @Test
-    void noiNhanPaVaKpmbLayMau() {
-        // công thức CA 2026-12-31: Mã vỉa PA / KPMB không đổi 4a → 4a, 5a giữ mẫu danh mục
-        assertThat(tinh("11.ĐCS.PA", "", "DatSX", "D.uot")).containsExactly("DatSX", "D.uot");
-        assertThat(tinh("11.ĐCS.PA", "", "DatSX", "Dat HSB")).containsExactly("DatSX", "Dat HSB");
+    void noiNhanPaThiLaPa_kpmbLayMau() {
+        // theo file Excel Tháng 11: Mã vỉa PA → 4a, 5a = PA; KPMB giữ mẫu danh mục
+        assertThat(tinh("11.ĐCS.PA", "", "DatSX", "D.uot")).containsExactly("PA", "PA");
+        assertThat(tinh("11.ĐCS.PA", "", "DatSX", "Dat HSB")).containsExactly("PA", "PA");
         assertThat(CargoCoding.seamKind("11.ĐCS.KPMB", "")).isEqualTo("KPMB");
         assertThat(tinh("11.ĐCS.KPMB", "", "DatSX", "Dat HSB")).containsExactly("DatSX", "Dat HSB");
     }
@@ -71,7 +71,7 @@ class CargoCodingClh4a5aTest {
         assertThat(tinh("11.ĐCS.Pa.Bun", "", "DatCN", "bun cn")).containsExactly("DatCN", "Bun.dbtb");
         assertThat(tinh("11.ĐCS.pa.BUN", "", "DatCN", "d.UOT cn")).containsExactly("DatCN", "DU.dbtb");
         assertThat(tinh("11.đcs.pcmb", "", "DatCN", "Dat.CN")).containsExactly("PCMB", "PCMB");
-        assertThat(tinh("11.đcs.pa", "", "DatSX", "D.uot")).containsExactly("DatSX", "D.uot");
+        assertThat(tinh("11.đcs.pa", "", "DatSX", "D.uot")).containsExactly("PA", "PA");
         assertThat(tinh("11.đcs.gcđ", "", "DatCN", "Dat.CN")).containsExactly("GCĐ", "GCĐ");
         assertThat(tinh("11.ĐCS", "DAT_NK", "DatSX", "pcmb")).containsExactly("PCMB", "pcmb");
     }

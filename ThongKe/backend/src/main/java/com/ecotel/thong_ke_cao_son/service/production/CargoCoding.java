@@ -114,9 +114,10 @@ public final class CargoCoding {
      * <pre>
      * IF(BV="GCĐ","GCĐ", IF(BV="PCMB","PCMB", IF(AND(BV="PA.BUN",BZ="Dat.CN"),"Dat.dbtb",
      *   IF(AND(BV="PA.BUN",BZ="Bun CN"),"Bun.dbtb", IF(AND(BV="PA.BUN",BZ="D.uot CN"),"DU.dbtb",
-     *   IF(BZ="PA","PA", IF(BZ="daxit","daxit",BZ)))))))
+     *   IF(BV="PA","PA", BZ))))))
      * </pre>
-     * BZ = CLH-Mẫu 4a (danh mục Chủng loại hàng). Mã vỉa KPMB / PA / daxit KHÔNG đổi 4a: lấy BZ (PA, daxit chỉ ra khi chính BZ là vậy).
+     * BZ = CLH-Mẫu 4a (danh mục Chủng loại hàng). Mã vỉa PA → "PA" theo cột 4a trong file Excel Tháng 11 chủ dự án gửi
+     * ("excel là số đúng"). Mã vỉa KPMB / daxit không đổi 4a: lấy BZ.
      */
     public static String clh4a(String seamKind, String mau4a) {
         if (GCD.equalsIgnoreCase(seamKind)) return GCD;
@@ -127,6 +128,7 @@ public final class CargoCoding {
             if ("Bun CN".equalsIgnoreCase(mau)) return "Bun.dbtb";
             if ("D.uot CN".equalsIgnoreCase(mau)) return "DU.dbtb";
         }
+        if ("PA".equalsIgnoreCase(seamKind)) return "PA";
         return mau4a;
     }
 

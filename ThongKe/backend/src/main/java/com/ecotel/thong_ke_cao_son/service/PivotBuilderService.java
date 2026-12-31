@@ -63,7 +63,7 @@ public class PivotBuilderService {
             + " ELSE '' END)";
     private static final String MAU_4A = "lower(btrim(COALESCE(m4.code, '')))";
     private static final String CLH_4A = "(CASE"
-            + " WHEN " + MA_VIA + " IN ('GCĐ', 'PCMB') THEN " + MA_VIA
+            + " WHEN " + MA_VIA + " IN ('GCĐ', 'PCMB', 'PA') THEN " + MA_VIA
             + " WHEN " + MA_VIA + " = 'PA.BUN' AND " + MAU_4A + " = 'dat.cn' THEN 'Dat.dbtb'"
             + " WHEN " + MA_VIA + " = 'PA.BUN' AND " + MAU_4A + " = 'bun cn' THEN 'Bun.dbtb'"
             + " WHEN " + MA_VIA + " = 'PA.BUN' AND " + MAU_4A + " = 'd.uot cn' THEN 'DU.dbtb'"

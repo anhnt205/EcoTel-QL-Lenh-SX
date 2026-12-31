@@ -123,6 +123,9 @@ export interface Pxvt04Row {
  */
 export const SAME_COLUMN_4A: [string, string][] = [["GCĐ", "PCMB"], ["Bun.dbtb", "Bun CN"], ["DU.dbtb", "D.uot CN"]];
 
+/** Bun.dbtb / DU.dbtb: m3, tấn ở cột gốc nhưng Tkm Excel cộng vào Đất HSB (file Tháng 11: ô Tkm Đất HSB = J+BU+BX+CA+CD). */
+export const TKM_TO_HSB_4A = ["Bun.dbtb", "DU.dbtb"];
+
 /** 4a không có cột riêng nhưng Excel cộng vào cột khác (so khớp sau foldVi). */
 const MOVED_4A = ["DaBunKe", "Dat.dbtb"].map((c) => foldVi(c).trim());
 
@@ -157,7 +160,9 @@ function accumulate(lines: CrossLine[], measures: [string, string, string]): Acc
     const moved = MOVED_4A.includes(raw);
     const code = byCode.get(raw);
     if (!moved && !code) continue; // 4a ngoài các cột của mẫu: như Excel, không vào cột nào / không vào tổng
-    (["m3", "ton", "tkm"] as const).forEach((m, i) => addTo(acc, `${moved ? (m === "tkm" ? "Dat HSB" : "Dat.CN") : code}|${m}`, l.v[measures[i]]));
+    const tkmHsb = moved || TKM_TO_HSB_4A.some((v) => foldVi(v).trim() === raw);
+    (["m3", "ton", "tkm"] as const).forEach((m, i) =>
+      addTo(acc, `${m === "tkm" ? (tkmHsb ? "Dat HSB" : code) : moved ? "Dat.CN" : code}|${m}`, l.v[measures[i]]));
   }
   return acc;
 }
@@ -168,11 +173,14 @@ function cellsOf(acc: Acc, layout: Pxvt04Layout, ca: number | null): (number | n
   const sumEarth = (m: Pxvt04Measure) => earth.reduce((s, x) => s + g(x.code, m), 0);
   const tongTan = sumEarth("ton") + g("ThanSX", "ton") + g("ThanCN", "ton");
   const tongTkm = sumEarth("tkm") + g("ThanSX", "tkm") + g("ThanCN", "tkm");
+  // như Excel (BP = BO / BN): cột tấn của đất gia cố đường (AV) lấy theo mã "KPMB" chứ không phải "GCĐ", nên tấn của cột này
+  // không nằm trong số chia của Cung độ BQ, còn Tkm vẫn tính. Đối chiếu file Tháng 11: khớp cả 165 xe.
+  const tanCungDo = tongTan - g("PCMB", "ton");
   return layout.cols.map((c) => {
     let v: number | null;
     if (c.key === "tongdat") v = sumEarth(c.measure!);
     else if (c.key === "tongtkm") v = tongTkm;
-    else if (c.key === "cungdo") v = tongTan ? tongTkm / tongTan : null;
+    else if (c.key === "cungdo") v = tanCungDo ? tongTkm / tanCungDo : null;
     else if (c.key === "caxe") v = ca;
     else v = g(c.key, c.measure!);
     return v === 0 ? null : v;
