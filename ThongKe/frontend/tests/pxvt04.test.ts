@@ -47,7 +47,7 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
       expect([tot[idx("tongdat", "m3")], tot[idx("ThanSX", "ton")], tot[idx("tongtkm")]]).toEqual([115, 70, 1450]);
       expect([cat773[idx("tongdat", "m3")], cat773[idx("tongtkm")]]).toEqual([115, 1150]);
       expect([cat777[idx("ThanSX", "ton")], cat777[idx("tongtkm")]]).toEqual([70, 300]);
-      expect(cat773[idx("cungdo")]).toBeCloseTo(1150 / 286, 6); // 13 tấn đất gia cố đường (PCMB, GCĐ) không vào số chia
+      expect(cat773[idx("cungdo")]).toBeCloseTo(1150 / 299, 6);
       expect(cat773[idx("caxe")]).toBeNull();
     }
   });
@@ -70,7 +70,7 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
     expect(v[layout.cols.findIndex((c) => c.key === "cungdo")]).toBeCloseTo(1500 / 427, 6);
   });
 
-  it("Cung độ BQ không chia cho tấn của cột Đất CN gia cố đường, Tkm vẫn tính (như Excel)", () => {
+  it("Cung độ BQ chia đủ tấn, gồm cả đất gia cố đường (không theo lỗi ô AV7 của Excel)", () => {
     const s = KT_SPECS["KT-04A"];
     const { lines } = toLines(s, [
       raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "Dat HSB"], [100, 260, 1000]),
@@ -78,7 +78,7 @@ describe("Mẫu 04A / 04B đúng bố cục Excel (VT1-STK / VT1-STĐ)", () => {
       raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "PCMB"], [10, 25, 100]),
     ]);
     const { layout, rows } = buildPxvt04(lines, ["totalM3", "totalTon", "totalTkm"]);
-    expect(rows[0].cells[layout.cols.findIndex((c) => c.key === "cungdo")]).toBeCloseTo(1400 / 260, 6);
+    expect(rows[0].cells[layout.cols.findIndex((c) => c.key === "cungdo")]).toBeCloseTo(1400 / 335, 6);
   });
 
   it("Bun.dbtb / DU.dbtb ở lại cột Bùn công nghệ / Đất ướt CN (không rơi khỏi biểu), cả bảng dòng xe lẫn cột của Mẫu 04A", () => {

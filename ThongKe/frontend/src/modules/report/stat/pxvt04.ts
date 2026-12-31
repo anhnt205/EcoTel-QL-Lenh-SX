@@ -173,14 +173,13 @@ function cellsOf(acc: Acc, layout: Pxvt04Layout, ca: number | null): (number | n
   const sumEarth = (m: Pxvt04Measure) => earth.reduce((s, x) => s + g(x.code, m), 0);
   const tongTan = sumEarth("ton") + g("ThanSX", "ton") + g("ThanCN", "ton");
   const tongTkm = sumEarth("tkm") + g("ThanSX", "tkm") + g("ThanCN", "tkm");
-  // như Excel (BP = BO / BN): cột tấn của đất gia cố đường (AV) lấy theo mã "KPMB" chứ không phải "GCĐ", nên tấn của cột này
-  // không nằm trong số chia của Cung độ BQ, còn Tkm vẫn tính. Đối chiếu file Tháng 11: khớp cả 165 xe.
-  const tanCungDo = tongTan - g("PCMB", "ton");
+  // Cung độ BQ chia đủ tổng tấn, gồm cả đất gia cố đường (chủ dự án chốt 2026-12-31). File Excel Tháng 11 ra số cao hơn vì
+  // ô AV7 ghi mã "KPMB" thay cho "GCĐ" nên thiếu tấn này — không làm theo.
   return layout.cols.map((c) => {
     let v: number | null;
     if (c.key === "tongdat") v = sumEarth(c.measure!);
     else if (c.key === "tongtkm") v = tongTkm;
-    else if (c.key === "cungdo") v = tanCungDo ? tongTkm / tanCungDo : null;
+    else if (c.key === "cungdo") v = tongTan ? tongTkm / tongTan : null;
     else if (c.key === "caxe") v = ca;
     else v = g(c.key, c.measure!);
     return v === 0 ? null : v;
