@@ -110,13 +110,13 @@ public final class CargoCoding {
     }
 
     /**
-     * Cột CA (4a), công thức chủ dự án 2026-12-30 (so chữ không phân biệt hoa thường):
+     * Cột CA (4a), công thức chủ dự án 2026-12-31 (so chữ không phân biệt hoa thường):
      * <pre>
      * IF(BV="GCĐ","GCĐ", IF(BV="PCMB","PCMB", IF(AND(BV="PA.BUN",BZ="Dat.CN"),"Dat.dbtb",
      *   IF(AND(BV="PA.BUN",BZ="Bun CN"),"Bun.dbtb", IF(AND(BV="PA.BUN",BZ="D.uot CN"),"DU.dbtb",
-     *   IF(BV="PA","PA", IF(BV="daxit","daxit",BZ)))))))
+     *   IF(BZ="PA","PA", IF(BZ="daxit","daxit",BZ)))))))
      * </pre>
-     * BZ = CLH-Mẫu 4a (danh mục Chủng loại hàng). Công thức mới KHÔNG có nhánh KPMB: nơi nhận tải đuôi KPMB lấy BZ.
+     * BZ = CLH-Mẫu 4a (danh mục Chủng loại hàng). Mã vỉa KPMB / PA / daxit KHÔNG đổi 4a: lấy BZ (PA, daxit chỉ ra khi chính BZ là vậy).
      */
     public static String clh4a(String seamKind, String mau4a) {
         if (GCD.equalsIgnoreCase(seamKind)) return GCD;
@@ -127,8 +127,6 @@ public final class CargoCoding {
             if ("Bun CN".equalsIgnoreCase(mau)) return "Bun.dbtb";
             if ("D.uot CN".equalsIgnoreCase(mau)) return "DU.dbtb";
         }
-        if ("PA".equalsIgnoreCase(seamKind)) return "PA";
-        if ("daxit".equalsIgnoreCase(seamKind)) return "daxit";
         return mau4a;
     }
 

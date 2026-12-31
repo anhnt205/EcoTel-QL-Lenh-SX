@@ -411,7 +411,7 @@ function pxvt04Spec(survey: boolean): CrossSpec {
       ];
     },
     footnote:
-      "Cột theo giá trị cột 4a của chuyến (4a = CLH mẫu 4a của chủng loại hàng, đổi theo Nơi nhận tải: GCĐ, PCMB, PA, daxit, Dat.dbtb, Bun.dbtb, DU.dbtb). " +
+      "Cột theo giá trị cột 4a của chuyến (4a = CLH mẫu 4a của chủng loại hàng, đổi theo Nơi nhận tải: GCĐ, PCMB, Dat.dbtb, Bun.dbtb, DU.dbtb). " +
       "Bun.dbtb cộng ở cột Bùn công nghệ, DU.dbtb ở cột Đất ướt CN. " +
       "Đá bunke và đất đổ bồi trộn bùn: m3, tấn vào Đất công nghệ, Tkm vào Đất HSB (theo file Excel). " +
       "Chuyến có 4a ngoài các cột trên vẫn nằm trong Tổng đất / Tổng tấn / Tổng Tkm. Cung độ BQ = Tkm ÷ tấn. Ca xe theo Báo cáo Ca xe sản xuất.",

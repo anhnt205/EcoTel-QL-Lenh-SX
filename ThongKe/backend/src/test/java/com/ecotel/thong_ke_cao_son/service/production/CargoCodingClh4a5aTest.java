@@ -38,9 +38,10 @@ class CargoCodingClh4a5aTest {
     }
 
     @Test
-    void paThiLayCa5aLan4a_kpmbLayMau() {
-        assertThat(tinh("11.ĐCS.PA", "", "DatSX", "D.uot")).containsExactly("PA", "PA");
-        // công thức CA 2026-12-30 không có nhánh KPMB → 4a, 5a giữ mẫu danh mục (Mã vỉa vẫn là KPMB)
+    void noiNhanPaVaKpmbLayMau() {
+        // công thức CA 2026-12-31: Mã vỉa PA / KPMB không đổi 4a → 4a, 5a giữ mẫu danh mục
+        assertThat(tinh("11.ĐCS.PA", "", "DatSX", "D.uot")).containsExactly("DatSX", "D.uot");
+        assertThat(tinh("11.ĐCS.PA", "", "DatSX", "Dat HSB")).containsExactly("DatSX", "Dat HSB");
         assertThat(CargoCoding.seamKind("11.ĐCS.KPMB", "")).isEqualTo("KPMB");
         assertThat(tinh("11.ĐCS.KPMB", "", "DatSX", "Dat HSB")).containsExactly("DatSX", "Dat HSB");
     }
@@ -70,21 +71,24 @@ class CargoCodingClh4a5aTest {
         assertThat(tinh("11.ĐCS.Pa.Bun", "", "DatCN", "bun cn")).containsExactly("DatCN", "Bun.dbtb");
         assertThat(tinh("11.ĐCS.pa.BUN", "", "DatCN", "d.UOT cn")).containsExactly("DatCN", "DU.dbtb");
         assertThat(tinh("11.đcs.pcmb", "", "DatCN", "Dat.CN")).containsExactly("PCMB", "PCMB");
-        assertThat(tinh("11.đcs.pa", "", "DatSX", "D.uot")).containsExactly("PA", "PA");
+        assertThat(tinh("11.đcs.pa", "", "DatSX", "D.uot")).containsExactly("DatSX", "D.uot");
         assertThat(tinh("11.đcs.gcđ", "", "DatCN", "Dat.CN")).containsExactly("GCĐ", "GCĐ");
         assertThat(tinh("11.ĐCS", "DAT_NK", "DatSX", "pcmb")).containsExactly("PCMB", "pcmb");
     }
 
     @Test
-    void noiNhanTaiGcdVaDaxit() {
+    void noiNhanTaiGcd_mau4aPaVaDaxit() {
         assertThat(CargoCoding.seamKind("11.ĐCS.GCĐ", "")).isEqualTo("GCĐ");
         assertThat(tinh("11.ĐCS.GCĐ", "", "DatCN", "Dat.CN")).containsExactly("GCĐ", "GCĐ");
-        assertThat(tinh("Bãi DaXit", "", "xitNK", "ThanSX")).containsExactly("xitNK", "daxit");
+        // PA, daxit đi theo CLH-Mẫu 4a, không theo Mã vỉa
+        assertThat(tinh("11.ĐCS", "", "DatSX", "PA")).containsExactly("PA", "PA");
+        assertThat(tinh("Bãi DaXit", "", "xitNK", "daxit")).containsExactly("xitNK", "daxit");
+        assertThat(tinh("Bãi DaXit", "", "xitNK", "ThanSX")).containsExactly("xitNK", "ThanSX");
     }
 
     @Test
-    void daxitChiDoi4a() {
-        assertThat(tinh("Sang2.CS", "xitNK", "xitNK", "ThanSX")).containsExactly("xitNK", "daxit");
+    void maViaDaxitKhongDoi4a() {
+        assertThat(tinh("Sang2.CS", "xitNK", "xitNK", "ThanSX")).containsExactly("xitNK", "ThanSX");
     }
 
     @Test
